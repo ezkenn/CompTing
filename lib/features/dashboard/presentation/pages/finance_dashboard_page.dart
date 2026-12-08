@@ -57,7 +57,7 @@ class FinanceDashboardPage extends ConsumerWidget {
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [AppColors.darkNavy, AppColors.primaryDeep],
+                        colors: [Color(0xFF1C2B3A), Color(0xFF1C2B3A)],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),

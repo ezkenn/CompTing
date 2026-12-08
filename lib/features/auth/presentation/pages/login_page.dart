@@ -149,8 +149,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       AppTextField(
                         label: 'Email Kantor',
                         controller: _emailController,
-                        hintText: 'contoh: staf@compting.app',
-                        prefixIcon: Icons.badge_outlined,
+                        hintText: 'example@email.com',
                         keyboardType: TextInputType.emailAddress,
                         validator: AppValidators.email,
                       ),
@@ -159,7 +158,6 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         label: 'Kata Sandi (Password)',
                         controller: _passwordController,
                         hintText: '••••••••',
-                        prefixIcon: Icons.lock_outline_rounded,
                         obscureText: _obscureText,
                         validator: AppValidators.password,
                         suffixIcon: IconButton(

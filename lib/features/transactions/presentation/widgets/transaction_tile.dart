@@ -12,16 +12,23 @@ class TransactionTile extends StatelessWidget {
     required this.transaction,
     this.onTap,
     this.showSubmitter = false,
+    this.showArrow = true,
+    this.dateAtBottomRight = false,
   });
 
   final TransactionModel transaction;
   final VoidCallback? onTap;
   final bool showSubmitter;
+  final bool showArrow;
+  final bool dateAtBottomRight;
 
   @override
   Widget build(BuildContext context) {
     final isIncome = transaction.isIncome;
     final amountColor = isIncome ? AppColors.success : AppColors.danger;
+    final showLeftMeta = !dateAtBottomRight ||
+        (showSubmitter && transaction.userName != null) ||
+        transaction.hasReceipt;
 
     return AppCard(
       onTap: onTap,
@@ -29,21 +36,23 @@ class TransactionTile extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: amountColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
+          if (showArrow) ...[
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: amountColor.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(
+                isIncome
+                    ? Icons.arrow_downward_rounded
+                    : Icons.arrow_upward_rounded,
+                color: amountColor,
+                size: 20,
+              ),
             ),
-            child: Icon(
-              isIncome
-                  ? Icons.arrow_downward_rounded
-                  : Icons.arrow_upward_rounded,
-              color: amountColor,
-              size: 20,
-            ),
-          ),
-          const SizedBox(width: 12),
+            const SizedBox(width: 12),
+          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -73,36 +82,39 @@ class TransactionTile extends StatelessWidget {
                     color: AppColors.textSecondary,
                   ),
                 ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      DateFormatter.dateTime(transaction.createdAt),
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: AppColors.textMuted,
-                      ),
-                    ),
-                    if (showSubmitter && transaction.userName != null)
-                      Text(
-                        '• ${transaction.userName}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.primary,
+                if (showLeftMeta) ...[
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      if (!dateAtBottomRight)
+                        Text(
+                          DateFormatter.dateTime(transaction.createdAt),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: AppColors.textMuted,
+                          ),
                         ),
-                      ),
-                    if (transaction.hasReceipt)
-                      const Icon(
-                        Icons.attach_file_rounded,
-                        size: 14,
-                        color: AppColors.textSecondary,
-                      ),
-                  ],
-                ),
+                      if (showSubmitter && transaction.userName != null)
+                        Text(
+                          '• ${transaction.userName}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      if (transaction.hasReceipt)
+                        const Icon(
+                          Icons.attach_file_rounded,
+                          size: 14,
+                          color: AppColors.textSecondary,
+                        ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -121,6 +133,16 @@ class TransactionTile extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               StatusBadge.fromTransactionStatus(transaction.status),
+              if (dateAtBottomRight) ...[
+                const SizedBox(height: 8),
+                Text(
+                  DateFormatter.dateTime(transaction.createdAt),
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textMuted,
+                  ),
+                ),
+              ],
             ],
           ),
         ],

@@ -1,7 +1,6 @@
 import 'package:compting/core/constants/app_colors.dart';
 import 'package:compting/core/router/route_paths.dart';
 import 'package:compting/core/utils/error_mapper.dart';
-import 'package:compting/core/widgets/currency_text.dart';
 import 'package:compting/core/widgets/state_views.dart';
 import 'package:compting/features/approvals/presentation/providers/approval_provider.dart';
 import 'package:compting/features/auth/presentation/providers/auth_provider.dart';
@@ -46,10 +45,6 @@ class ManagerDashboardPage extends ConsumerWidget {
               final rejected = items
                   .where((t) => t.status == TransactionStatus.rejected)
                   .length;
-              final pendingTotal = pending.fold<double>(
-                0,
-                (sum, t) => sum + t.amount,
-              );
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -59,7 +54,7 @@ class ManagerDashboardPage extends ConsumerWidget {
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
                       gradient: const LinearGradient(
-                        colors: [AppColors.primaryDeep, AppColors.primary],
+                        colors: [Color(0xFF1C2B3A), Color(0xFF1C2B3A)],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
@@ -68,29 +63,6 @@ class ManagerDashboardPage extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.16),
-                                borderRadius: BorderRadius.circular(99),
-                              ),
-                              child: Text(
-                                '${pending.length} Menunggu Persetujuan',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
                         Text(
                           'Halo, ${user?.fullName ?? 'Manager'}',
                           style: const TextStyle(
@@ -98,19 +70,15 @@ class ManagerDashboardPage extends ConsumerWidget {
                             fontSize: 13,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        CurrencyText(
-                          pendingTotal,
+                        const SizedBox(height: 6),
+                        Text(
+                          '${pending.length} Pengajuan Menunggu Persetujuan',
                           style: const TextStyle(
                             color: Colors.white,
-                            fontSize: 26,
+                            fontSize: 20,
                             fontWeight: FontWeight.w800,
+                            height: 1.3,
                           ),
-                        ),
-                        const SizedBox(height: 2),
-                        const Text(
-                          'Total nominal antrean pending saat ini',
-                          style: TextStyle(color: Colors.white70, fontSize: 12),
                         ),
                         const SizedBox(height: 16),
                         ElevatedButton.icon(
@@ -135,6 +103,8 @@ class ManagerDashboardPage extends ConsumerWidget {
                           label: 'Sudah Disetujui',
                           value: '$approved',
                           icon: Icons.verified_outlined,
+                          showIconBackground: false,
+                          iconBesideValue: true,
                           accentColor: AppColors.success,
                           onTap: () => onSwitchTab(1),
                         ),
@@ -145,6 +115,8 @@ class ManagerDashboardPage extends ConsumerWidget {
                           label: 'Ditolak (Revisi)',
                           value: '$rejected',
                           icon: Icons.cancel_outlined,
+                          showIconBackground: false,
+                          iconBesideValue: true,
                           accentColor: AppColors.danger,
                           onTap: () => onSwitchTab(1),
                         ),
@@ -182,7 +154,9 @@ class ManagerDashboardPage extends ConsumerWidget {
                             padding: const EdgeInsets.only(bottom: 10),
                             child: TransactionTile(
                               transaction: trx,
-                              showSubmitter: true,
+                              showSubmitter: false,
+                              showArrow: false,
+                              dateAtBottomRight: true,
                               onTap: () => context.push(
                                 RoutePaths.approvalDetail,
                                 extra: trx,

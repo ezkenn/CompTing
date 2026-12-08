@@ -23,11 +23,11 @@ class ApprovalQueuePage extends ConsumerWidget {
           Container(
             color: AppColors.surface,
             child: const TabBar(
-              labelColor: AppColors.primary,
+              labelColor: Color(0xFF263C7B),
               unselectedLabelColor: AppColors.textSecondary,
               indicatorColor: AppColors.primary,
               tabs: [
-                Tab(text: 'Antrean Pending'),
+                Tab(text: 'Pending'),
                 Tab(text: 'Riwayat Keputusan'),
               ],
             ),
@@ -55,6 +55,9 @@ class ApprovalQueuePage extends ConsumerWidget {
                       emptyTitle: 'Tidak Ada Antrean Pending',
                       emptySubtitle:
                           'Semua pengajuan transaksi dari Staf sudah Anda tinjau.',
+                      showSubmitter: false,
+                      showArrow: false,
+                      dateAtBottomRight: true,
                       onRefresh: () async =>
                           ref.invalidate(approvalTransactionsProvider),
                     ),
@@ -63,6 +66,9 @@ class ApprovalQueuePage extends ConsumerWidget {
                       emptyTitle: 'Belum Ada Riwayat Keputusan',
                       emptySubtitle:
                           'Transaksi yang disetujui atau ditolak akan tampil di sini.',
+                      showSubmitter: false,
+                      showArrow: false,
+                      dateAtBottomRight: true,
                       onRefresh: () async =>
                           ref.invalidate(approvalTransactionsProvider),
                     ),
@@ -83,12 +89,18 @@ class _ApprovalList extends StatelessWidget {
     required this.emptyTitle,
     required this.emptySubtitle,
     required this.onRefresh,
+    this.showSubmitter = true,
+    this.showArrow = true,
+    this.dateAtBottomRight = false,
   });
 
   final List<TransactionModel> items;
   final String emptyTitle;
   final String emptySubtitle;
   final Future<void> Function() onRefresh;
+  final bool showSubmitter;
+  final bool showArrow;
+  final bool dateAtBottomRight;
 
   @override
   Widget build(BuildContext context) {
@@ -110,7 +122,9 @@ class _ApprovalList extends StatelessWidget {
           final trx = items[index];
           return TransactionTile(
             transaction: trx,
-            showSubmitter: true,
+            showSubmitter: showSubmitter,
+            showArrow: showArrow,
+            dateAtBottomRight: dateAtBottomRight,
             onTap: () => context.push(
               RoutePaths.approvalDetail,
               extra: trx,
