@@ -22,6 +22,7 @@ class ProfitLossReport {
     required this.totalExpense,
     required this.incomeBreakdown,
     required this.expenseBreakdown,
+    this.costCenterFilter,
   });
 
   final DateTime startDate;
@@ -30,6 +31,7 @@ class ProfitLossReport {
   final double totalExpense;
   final List<CategoryBreakdown> incomeBreakdown;
   final List<CategoryBreakdown> expenseBreakdown;
+  final String? costCenterFilter;
 
   double get netProfit => totalIncome - totalExpense;
 }
@@ -66,4 +68,74 @@ class CashFlowReport {
   double get netCashFlow => totalCashIn - totalCashOut;
   double get endingBalance =>
       accounts.fold(0, (sum, account) => sum + account.balance);
+}
+
+class TaxSummaryReport {
+  const TaxSummaryReport({
+    required this.startDate,
+    required this.endDate,
+    required this.ppnOutput,
+    required this.ppnInput,
+    required this.ppnNet,
+    required this.pphTotal,
+    required this.taxableIncomeCount,
+    required this.taxableExpenseCount,
+  });
+
+  final DateTime startDate;
+  final DateTime endDate;
+  final double ppnOutput;
+  final double ppnInput;
+  final double ppnNet;
+  final double pphTotal;
+  final int taxableIncomeCount;
+  final int taxableExpenseCount;
+
+  double get totalTaxPayable => (ppnNet > 0 ? ppnNet : 0) + pphTotal;
+}
+
+class LedgerEntryModel {
+  const LedgerEntryModel({
+    required this.id,
+    required this.transactionId,
+    required this.accountId,
+    required this.entryType,
+    required this.amount,
+    required this.balanceAfter,
+    required this.recordedAt,
+    this.accountName,
+    this.transactionDescription,
+    this.transactionCode,
+  });
+
+  final String id;
+  final String transactionId;
+  final String accountId;
+  final String entryType; // credit (in) or debit (out)
+  final double amount;
+  final double balanceAfter;
+  final DateTime recordedAt;
+  final String? accountName;
+  final String? transactionDescription;
+  final String? transactionCode;
+
+  bool get isCredit => entryType.toLowerCase() == 'credit';
+
+  factory LedgerEntryModel.fromJson(Map<String, dynamic> json) {
+    final accMap = json['accounts'] as Map<String, dynamic>?;
+    final trxMap = json['transactions'] as Map<String, dynamic>?;
+    return LedgerEntryModel(
+      id: json['id'].toString(),
+      transactionId: json['transaction_id'].toString(),
+      accountId: json['account_id'].toString(),
+      entryType: (json['entry_type'] as String?) ?? 'debit',
+      amount: (json['amount'] as num?)?.toDouble() ?? 0,
+      balanceAfter: (json['balance_after'] as num?)?.toDouble() ?? 0,
+      recordedAt: DateTime.tryParse(json['recorded_at'].toString()) ??
+          DateTime.now(),
+      accountName: accMap?['name'] as String?,
+      transactionDescription: trxMap?['description'] as String?,
+      transactionCode: trxMap?['transaction_code'] as String?,
+    );
+  }
 }

@@ -84,4 +84,27 @@ abstract final class AppValidators {
     }
     return null;
   }
+
+  /// Sanitasi kata kunci pencarian sebelum masuk ke filter PostgREST `.or(...)`
+  /// agar karakter operator (`,`, `(`, `)`, `*`, `%`, `\`) tidak merusak query
+  /// atau menyuntikkan klausa filter tambahan.
+  static String sanitizePostgrestSearch(String input) {
+    final cleaned = input
+        .replaceAll(RegExp(r'[,()*%\\"\x27]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    if (cleaned.length > 100) {
+      return cleaned.substring(0, 100);
+    }
+    return cleaned;
+  }
+
+  /// Validasi persentase pajak (0% hingga 100%).
+  static String? taxRate(String? value) {
+    final parsed = double.tryParse((value ?? '').replaceAll(',', '.').trim());
+    if (parsed == null || parsed < 0 || parsed > 100) {
+      return '0-100%';
+    }
+    return null;
+  }
 }

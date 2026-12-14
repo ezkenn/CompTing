@@ -12,8 +12,8 @@ class TransactionTile extends StatelessWidget {
     required this.transaction,
     this.onTap,
     this.showSubmitter = false,
-    this.showArrow = true,
-    this.dateAtBottomRight = false,
+    this.showArrow = false,
+    this.dateAtBottomRight = true,
   });
 
   final TransactionModel transaction;
@@ -26,33 +26,31 @@ class TransactionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final isIncome = transaction.isIncome;
     final amountColor = isIncome ? AppColors.success : AppColors.danger;
-    final showLeftMeta = !dateAtBottomRight ||
-        (showSubmitter && transaction.userName != null) ||
-        transaction.hasReceipt;
+
+    final metaParts = <String>[
+      if (transaction.categoryName != null) transaction.categoryName!,
+      if (transaction.isReimbursement)
+        'Reimbursement'
+      else if (transaction.fundingSource == FundingSource.pettyCash)
+        'Kas Kecil'
+      else if (transaction.accountName != null)
+        transaction.accountName!,
+    ];
+
+    final hasSubTags = transaction.hasTax ||
+        transaction.resubmittedCount > 0 ||
+        transaction.hasReceipt ||
+        (showSubmitter && transaction.userName != null);
 
     return AppCard(
       onTap: onTap,
       padding: const EdgeInsets.all(14),
+      borderColor: transaction.isOfflinePending
+          ? AppColors.info.withValues(alpha: 0.45)
+          : AppColors.border,
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (showArrow) ...[
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: amountColor.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Icon(
-                isIncome
-                    ? Icons.arrow_downward_rounded
-                    : Icons.arrow_upward_rounded,
-                color: amountColor,
-                size: 20,
-              ),
-            ),
-            const SizedBox(width: 12),
-          ],
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -69,12 +67,7 @@ class TransactionTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  [
-                    if (transaction.categoryName != null)
-                      transaction.categoryName!,
-                    if (transaction.accountName != null)
-                      transaction.accountName!,
-                  ].join(' • '),
+                  metaParts.join(' • '),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -82,7 +75,7 @@ class TransactionTile extends StatelessWidget {
                     color: AppColors.textSecondary,
                   ),
                 ),
-                if (showLeftMeta) ...[
+                if (hasSubTags || !dateAtBottomRight) ...[
                   const SizedBox(height: 6),
                   Wrap(
                     spacing: 8,
@@ -99,11 +92,32 @@ class TransactionTile extends StatelessWidget {
                         ),
                       if (showSubmitter && transaction.userName != null)
                         Text(
-                          '• ${transaction.userName}',
+                          transaction.userName!,
                           style: const TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: AppColors.primary,
+                          ),
+                        ),
+                      if (transaction.hasTax)
+                        Text(
+                          [
+                            if (transaction.isPpn) 'PPN',
+                            if (transaction.isPph) 'PPh',
+                          ].join('+'),
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      if (transaction.resubmittedCount > 0)
+                        Text(
+                          'Revisi #${transaction.resubmittedCount}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.info,
                           ),
                         ),
                       if (transaction.hasReceipt)
@@ -113,6 +127,18 @@ class TransactionTile extends StatelessWidget {
                           color: AppColors.textSecondary,
                         ),
                     ],
+                  ),
+                ],
+                if (transaction.syncError != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Gagal sync: ${transaction.syncError}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: AppColors.danger,
+                    ),
                   ),
                 ],
               ],
@@ -132,7 +158,9 @@ class TransactionTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              StatusBadge.fromTransactionStatus(transaction.status),
+              transaction.isOfflinePending
+                  ? StatusBadge.offlinePending()
+                  : StatusBadge.fromTransactionStatus(transaction.status),
               if (dateAtBottomRight) ...[
                 const SizedBox(height: 8),
                 Text(

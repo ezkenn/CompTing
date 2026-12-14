@@ -1,30 +1,65 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
+import 'package:compting/core/widgets/status_badge.dart';
+import 'package:compting/features/auth/domain/user_profile.dart';
+import 'package:compting/features/debts/domain/debt_model.dart';
+import 'package:compting/features/reports/domain/financial_report_models.dart';
+import 'package:compting/features/transactions/domain/transaction_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:p/main.dart';
-
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  test('UserRole parses all 4 roles including admin', () {
+    expect(UserRole.fromString('staf'), UserRole.staf);
+    expect(UserRole.fromString('finance'), UserRole.finance);
+    expect(UserRole.fromString('manager'), UserRole.manager);
+    expect(UserRole.fromString('admin'), UserRole.admin);
+  });
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+  test('DebtModel calculates remainingAmount and partial status', () {
+    final debt = DebtModel.fromJson({
+      'id': 'd1',
+      'type': 'utang',
+      'party_name': 'CV Supplier',
+      'amount': 1000000,
+      'paid_amount': 400000,
+      'due_date': '2027-01-01',
+      'status': 'partial',
+      'is_reimbursement': true,
+    });
+    expect(debt.remainingAmount, 600000);
+    expect(debt.isPartial, true);
+    expect(debt.isReimbursement, true);
+  });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+  test('TaxSummaryReport computes totalTaxPayable correctly', () {
+    final report = TaxSummaryReport(
+      startDate: DateTime(2026, 1, 1),
+      endDate: DateTime(2026, 1, 31),
+      ppnOutput: 1100000,
+      ppnInput: 550000,
+      ppnNet: 550000,
+      pphTotal: 200000,
+      taxableIncomeCount: 2,
+      taxableExpenseCount: 1,
+    );
+    expect(report.totalTaxPayable, 750000);
+  });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  testWidgets('StatusBadge renders clean transaction and offline states', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Column(
+            children: [
+              StatusBadge.fromTransactionStatus(TransactionStatus.approved),
+              StatusBadge.offlinePending(),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Disetujui'), findsOneWidget);
+    expect(find.text('Offline Sync'), findsOneWidget);
   });
 }

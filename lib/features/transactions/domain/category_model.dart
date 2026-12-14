@@ -19,12 +19,14 @@ class CategoryModel {
     required this.name,
     required this.type,
     required this.costCenter,
+    this.costCenterId,
   });
 
   final String id;
   final String name;
   final TransactionType type;
   final String costCenter;
+  final String? costCenterId;
 
   String get displayLabel => '$name ($costCenter)';
 
@@ -34,6 +36,7 @@ class CategoryModel {
       name: (json['name'] as String?) ?? '',
       type: TransactionType.fromString(json['type'] as String?),
       costCenter: (json['cost_center'] as String?) ?? 'Umum',
+      costCenterId: json['cost_center_id']?.toString(),
     );
   }
 
@@ -42,5 +45,6 @@ class CategoryModel {
         'name': name,
         'type': type.dbValue,
         'cost_center': costCenter,
+        'cost_center_id': costCenterId,
       };
 }

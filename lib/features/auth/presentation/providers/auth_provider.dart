@@ -11,7 +11,7 @@ final authRepositoryProvider = Provider<AuthRepository>((ref) {
 });
 
 class AuthController extends StateNotifier<AsyncValue<UserProfile?>> {
-  AuthController(this._repository) : super(const AsyncValue.data(null)) {
+  AuthController(this._repository) : super(const AsyncValue.loading()) {
     restoreSession();
   }
 

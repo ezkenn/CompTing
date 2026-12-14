@@ -8,8 +8,8 @@ class SummaryMetricCard extends StatelessWidget {
     required this.label,
     required this.value,
     this.icon,
-    this.showIconBackground = true,
-    this.iconBesideValue = false,
+    this.showIconBackground = false,
+    this.iconBesideValue = true,
     required this.accentColor,
     this.subtitle,
     this.onTap,
@@ -76,7 +76,7 @@ class SummaryMetricCard extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 18,
+                      fontSize: 17,
                       fontWeight: FontWeight.w800,
                       color: AppColors.textPrimary,
                       fontFeatures: [FontFeature.tabularFigures()],
@@ -97,7 +97,7 @@ class SummaryMetricCard extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
-                fontSize: 18,
+                fontSize: 17,
                 fontWeight: FontWeight.w800,
                 color: AppColors.textPrimary,
                 fontFeatures: [FontFeature.tabularFigures()],

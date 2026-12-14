@@ -51,15 +51,8 @@ class EmptyStateView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.08),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, size: 36, color: AppColors.primary),
-            ),
-            const SizedBox(height: 16),
+            Icon(icon, size: 42, color: AppColors.textMuted),
+            const SizedBox(height: 14),
             Text(
               title,
               textAlign: TextAlign.center,

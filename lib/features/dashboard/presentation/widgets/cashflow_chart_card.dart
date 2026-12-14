@@ -11,9 +11,11 @@ class CashFlowChartCard extends StatelessWidget {
   const CashFlowChartCard({
     super.key,
     required this.series,
+    this.title = 'Grafik Arus Kas (30 Hari)',
   });
 
   final List<CashFlowSeriesPoint> series;
+  final String title;
 
   @override
   Widget build(BuildContext context) {
@@ -29,20 +31,22 @@ class CashFlowChartCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Grafik Arus Kas (30 Hari)',
-                      style: TextStyle(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
                         color: AppColors.textPrimary,
                       ),
                     ),
-                    SizedBox(height: 2),
-                    Text(
+                    const SizedBox(height: 2),
+                    const Text(
                       'Perbandingan kas masuk vs kas keluar disetujui',
                       style: TextStyle(
                         fontSize: 12,

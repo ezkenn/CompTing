@@ -8,12 +8,15 @@ class AccountBalanceCarousel extends StatelessWidget {
   const AccountBalanceCarousel({
     super.key,
     required this.accounts,
+    this.onTapAccount,
   });
 
   final List<AccountModel> accounts;
+  final ValueChanged<AccountModel>? onTapAccount;
 
-  IconData _iconFor(AccountType type) {
-    switch (type) {
+  IconData _iconFor(AccountModel account) {
+    if (account.isPettyCash) return Icons.savings_outlined;
+    switch (account.type) {
       case AccountType.kas:
         return Icons.payments_outlined;
       case AccountType.bank:
@@ -23,8 +26,9 @@ class AccountBalanceCarousel extends StatelessWidget {
     }
   }
 
-  Color _colorFor(AccountType type) {
-    switch (type) {
+  Color _colorFor(AccountModel account) {
+    if (account.isPettyCash) return AppColors.warning;
+    switch (account.type) {
       case AccountType.kas:
         return AppColors.accent;
       case AccountType.bank:
@@ -36,18 +40,22 @@ class AccountBalanceCarousel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (accounts.isEmpty) {
+      return const SizedBox.shrink();
+    }
     return SizedBox(
-      height: 116,
+      height: 112,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: accounts.length,
         separatorBuilder: (_, _) => const SizedBox(width: 12),
         itemBuilder: (context, index) {
           final account = accounts[index];
-          final color = _colorFor(account.type);
+          final color = _colorFor(account);
           return SizedBox(
-            width: 208,
+            width: 212,
             child: AppCard(
+              onTap: onTapAccount != null ? () => onTapAccount!(account) : null,
               padding: const EdgeInsets.all(14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -55,34 +63,36 @@ class AccountBalanceCarousel extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: color.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(_iconFor(account.type), size: 16, color: color),
-                      ),
-                      const SizedBox(width: 8),
+                      Icon(_iconFor(account), size: 17, color: color),
+                      const SizedBox(width: 7),
                       Expanded(
                         child: Text(
-                          account.type.label,
+                          account.displayType,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 11,
+                            fontSize: 11.5,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textSecondary,
                           ),
                         ),
                       ),
+                      if (onTapAccount != null)
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          size: 16,
+                          color: AppColors.textMuted,
+                        ),
                     ],
                   ),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        account.name,
+                        account.accountNumber != null &&
+                                account.accountNumber!.isNotEmpty
+                            ? '${account.name} • ${account.accountNumber}'
+                            : account.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(

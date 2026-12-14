@@ -4,6 +4,7 @@ import 'package:compting/core/utils/date_formatter.dart';
 import 'package:compting/core/utils/error_mapper.dart';
 import 'package:compting/core/widgets/app_card.dart';
 import 'package:compting/core/widgets/currency_text.dart';
+import 'package:compting/core/widgets/offline_sync_banner.dart';
 import 'package:compting/core/widgets/state_views.dart';
 import 'package:compting/core/widgets/status_badge.dart';
 import 'package:compting/features/auth/presentation/providers/auth_provider.dart';
@@ -35,15 +36,13 @@ class StafDashboardPage extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
-          // Hero Card Staf
+          const OfflineSyncBanner(),
+
+          // Hero Card Staf — Mengikuti gaya solid bersih halaman Manager
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [AppColors.darkNavy, AppColors.primary],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
+              color: AppColors.heroDark,
               borderRadius: BorderRadius.circular(20),
             ),
             child: Column(
@@ -52,17 +51,26 @@ class StafDashboardPage extends ConsumerWidget {
                 Text(
                   'Halo, ${user?.fullName ?? 'Staf'}',
                   style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Catat Transaksi Lapangan',
+                  style: TextStyle(
                     color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    height: 1.3,
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  'Catat transaksi lapangan lengkap dengan foto nota agar cepat di-approve Manager.',
+                const Text(
+                  'Lampirkan foto nota fisik. Tetap dapat dipakai meski sinyal minim (Offline-First).',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.8),
-                    fontSize: 12.5,
+                    color: Colors.white70,
+                    fontSize: 12,
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -95,9 +103,9 @@ class StafDashboardPage extends ConsumerWidget {
               final approvedCount = items
                   .where((t) => t.status == TransactionStatus.approved)
                   .length;
-              final rejectedCount = items
+              final rejectedList = items
                   .where((t) => t.status == TransactionStatus.rejected)
-                  .length;
+                  .toList();
 
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -118,7 +126,7 @@ class StafDashboardPage extends ConsumerWidget {
                         child: SummaryMetricCard(
                           label: 'Disetujui',
                           value: '$approvedCount',
-                          icon: Icons.check_circle_outline_rounded,
+                          icon: Icons.verified_outlined,
                           accentColor: AppColors.success,
                           onTap: () => onSwitchTab(1),
                         ),
@@ -127,7 +135,7 @@ class StafDashboardPage extends ConsumerWidget {
                       Expanded(
                         child: SummaryMetricCard(
                           label: 'Ditolak',
-                          value: '$rejectedCount',
+                          value: '${rejectedList.length}',
                           icon: Icons.cancel_outlined,
                           accentColor: AppColors.danger,
                           onTap: () => onSwitchTab(1),
@@ -135,12 +143,68 @@ class StafDashboardPage extends ConsumerWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 20),
 
-                  // Pengingat Utang/Piutang Terdekat
+                  // Banner cepat Resubmit jika ada transaksi ditolak
+                  if (rejectedList.isNotEmpty) ...[
+                    const SizedBox(height: 14),
+                    AppCard(
+                      borderColor: AppColors.danger.withValues(alpha: 0.4),
+                      padding: const EdgeInsets.all(14),
+                      onTap: () => context.push(
+                        RoutePaths.transactionEdit,
+                        extra: rejectedList.first,
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.edit_note_rounded,
+                            color: AppColors.danger,
+                            size: 22,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  '${rejectedList.length} Transaksi Perlu Revisi',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5,
+                                    color: AppColors.textPrimary,
+                                  ),
+                                ),
+                                Text(
+                                  'Ketuk untuk mengedit & mengajukan ulang tanpa mengetik dari nol.',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: AppColors.textMuted,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: 18),
+
+                  // Pengingat Reimbursement / Tagihan Milik Staf
                   debtsAsync.maybeWhen(
                     data: (debts) {
-                      final upcoming = debts.where((d) => !d.isPaid).toList()
+                      final upcoming = debts
+                          .where(
+                            (d) =>
+                                !d.isPaid &&
+                                (d.employeeId == user?.id ||
+                                    d.createdBy == user?.id),
+                          )
+                          .toList()
                         ..sort((a, b) => a.dueDate.compareTo(b.dueDate));
                       if (upcoming.isEmpty) return const SizedBox.shrink();
                       final nearest = upcoming.first;
@@ -148,15 +212,19 @@ class StafDashboardPage extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              const Text(
-                                'Jatuh Tempo Terdekat',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
+                              const Expanded(
+                                child: Text(
+                                  'Tagihan & Reimburse Terdekat',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
+                              const SizedBox(width: 8),
                               TextButton(
                                 onPressed: () => onSwitchTab(2),
                                 child: const Text('Lihat Semua'),
@@ -165,18 +233,13 @@ class StafDashboardPage extends ConsumerWidget {
                           ),
                           AppCard(
                             onTap: () => onSwitchTab(2),
+                            padding: const EdgeInsets.all(14),
                             child: Row(
                               children: [
-                                Container(
-                                  padding: const EdgeInsets.all(10),
-                                  decoration: BoxDecoration(
-                                    color: AppColors.warningSurface,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: const Icon(
-                                    Icons.notifications_active_outlined,
-                                    color: AppColors.warning,
-                                  ),
+                                const Icon(
+                                  Icons.notifications_active_outlined,
+                                  color: AppColors.warning,
+                                  size: 20,
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -188,12 +251,12 @@ class StafDashboardPage extends ConsumerWidget {
                                         nearest.partyName,
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w700,
-                                          fontSize: 14,
+                                          fontSize: 13.5,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        '${nearest.type.label} • ${DateFormatter.dueRelative(nearest.dueDate)}',
+                                        '${nearest.isReimbursement ? 'Reimbursement' : nearest.type.label} • ${DateFormatter.dueRelative(nearest.dueDate)}',
                                         style: const TextStyle(
                                           fontSize: 12,
                                           color: AppColors.textSecondary,
@@ -206,7 +269,7 @@ class StafDashboardPage extends ConsumerWidget {
                                   crossAxisAlignment: CrossAxisAlignment.end,
                                   children: [
                                     CurrencyText(
-                                      nearest.amount,
+                                      nearest.remainingAmount,
                                       style: const TextStyle(
                                         fontWeight: FontWeight.w700,
                                         fontSize: 13,
@@ -219,7 +282,7 @@ class StafDashboardPage extends ConsumerWidget {
                               ],
                             ),
                           ),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 18),
                         ],
                       );
                     },
@@ -227,15 +290,19 @@ class StafDashboardPage extends ConsumerWidget {
                   ),
 
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'Pengajuan Terbaru Anda',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
+                      const Expanded(
+                        child: Text(
+                          'Pengajuan Terbaru Anda',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       TextButton(
                         onPressed: () => onSwitchTab(1),
                         child: const Text('Riwayat'),
@@ -250,9 +317,7 @@ class StafDashboardPage extends ConsumerWidget {
                           'Mulai catat pemasukan atau pengeluaran harian Anda.',
                     )
                   else
-                    ...items
-                        .take(5)
-                        .map(
+                    ...items.take(5).map(
                           (trx) => Padding(
                             padding: const EdgeInsets.only(bottom: 10),
                             child: TransactionTile(
