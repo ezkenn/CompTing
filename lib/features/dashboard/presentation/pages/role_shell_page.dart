@@ -1,4 +1,9 @@
 import 'package:compting/core/constants/app_colors.dart';
+import 'package:compting/core/services/offline_sync_provider.dart';
+import 'package:compting/core/widgets/compting_logo.dart';
+import 'package:compting/features/admin/presentation/pages/admin_dashboard_page.dart';
+import 'package:compting/features/admin/presentation/pages/admin_users_page.dart';
+import 'package:compting/features/admin/presentation/pages/master_data_page.dart';
 import 'package:compting/features/approvals/presentation/pages/approval_queue_page.dart';
 import 'package:compting/features/approvals/presentation/providers/approval_provider.dart';
 import 'package:compting/features/auth/domain/user_profile.dart';
@@ -9,14 +14,16 @@ import 'package:compting/features/dashboard/presentation/pages/manager_dashboard
 import 'package:compting/features/dashboard/presentation/pages/staf_dashboard_page.dart';
 import 'package:compting/features/debts/presentation/pages/debt_list_page.dart';
 import 'package:compting/features/reports/presentation/pages/reports_hub_page.dart';
+import 'package:compting/features/reports/presentation/widgets/audit_log_viewer.dart';
 import 'package:compting/features/transactions/presentation/pages/transaction_list_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Kerangka navigasi bawah dinamis sesuai peran pengguna:
-/// - Staf: 3 tab (Beranda, Transaksi, Utang/Piutang)
-/// - Manager: 2 tab (Beranda, Approval)
-/// - Finance: 2 tab (Beranda, Laporan & Log)
+/// Kerangka navigasi bawah dinamis sesuai 4 peran pada spesifikasi:
+/// - Staf: Beranda, Transaksi, Utang/Reimburse
+/// - Finance: Beranda, Transaksi, Utang/Piutang, Laporan
+/// - Manager: Beranda, Approval, Laporan
+/// - Admin: Beranda, Pengguna, Master Data
 class RoleShellPage extends ConsumerStatefulWidget {
   const RoleShellPage({super.key});
 
@@ -38,6 +45,7 @@ class _RoleShellPageState extends ConsumerState<RoleShellPage> {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
+    final syncState = ref.watch(offlineSyncProvider);
     final pendingCount = user.role == UserRole.manager
         ? ref.watch(pendingApprovalsCountProvider)
         : 0;
@@ -50,53 +58,64 @@ class _RoleShellPageState extends ConsumerState<RoleShellPage> {
         titleSpacing: 16,
         title: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: AppColors.primary,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Icon(
-                Icons.leaderboard_rounded,
-                color: Colors.white,
-                size: 18,
-              ),
-            ),
+            const CompTingLogo(size: 32, borderRadius: 8),
             const SizedBox(width: 10),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tabs[safeIndex].title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: AppColors.textPrimary,
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    tabs[safeIndex].title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
                   ),
-                ),
-                Text(
-                  'CompTing • ${user.role.label}',
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w500,
-                    color: AppColors.textSecondary,
+                  Text(
+                    'CompTing • ${user.role.label}',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textSecondary,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),
         actions: [
+          if (!syncState.isOnline || syncState.pendingCount > 0)
+            IconButton(
+              tooltip: 'Status Sinkronisasi Offline',
+              onPressed: () =>
+                  ref.read(offlineSyncProvider.notifier).syncPending(),
+              icon: Badge(
+                isLabelVisible: syncState.pendingCount > 0,
+                label: Text('${syncState.pendingCount}'),
+                child: Icon(
+                  syncState.isOnline
+                      ? Icons.cloud_upload_outlined
+                      : Icons.cloud_off_rounded,
+                  color: syncState.isOnline
+                      ? AppColors.info
+                      : AppColors.warning,
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
-            child: IconButton.filledTonal(
+            child: IconButton(
               tooltip: 'Profil & Ganti Akun',
               style: IconButton.styleFrom(
-                backgroundColor: AppColors.primary.withValues(alpha: 0.1),
-                foregroundColor: AppColors.primary,
+                side: const BorderSide(color: AppColors.border),
+                foregroundColor: AppColors.textPrimary,
               ),
               onPressed: () => ProfileSheet.show(context),
-              icon: const Icon(Icons.person_outline_rounded),
+              icon: const Icon(Icons.person_outline_rounded, size: 20),
             ),
           ),
         ],
@@ -136,12 +155,52 @@ class _RoleShellPageState extends ConsumerState<RoleShellPage> {
             ),
           ),
           const _RoleTab(
+            title: 'Utang & Reimburse',
+            page: DebtListPage(),
+            destination: NavigationDestination(
+              icon: Icon(Icons.request_quote_outlined),
+              selectedIcon: Icon(Icons.request_quote_rounded),
+              label: 'Tagihan',
+            ),
+          ),
+        ];
+
+      case UserRole.finance:
+        return [
+          _RoleTab(
+            title: 'Beranda Finance',
+            page: FinanceDashboardPage(onSwitchTab: _setTab),
+            destination: const NavigationDestination(
+              icon: Icon(Icons.account_balance_outlined),
+              selectedIcon: Icon(Icons.account_balance_rounded),
+              label: 'Beranda',
+            ),
+          ),
+          const _RoleTab(
+            title: 'Transaksi',
+            page: TransactionListPage(),
+            destination: NavigationDestination(
+              icon: Icon(Icons.receipt_long_outlined),
+              selectedIcon: Icon(Icons.receipt_long_rounded),
+              label: 'Transaksi',
+            ),
+          ),
+          const _RoleTab(
             title: 'Utang & Piutang',
             page: DebtListPage(),
             destination: NavigationDestination(
               icon: Icon(Icons.request_quote_outlined),
               selectedIcon: Icon(Icons.request_quote_rounded),
-              label: 'Utang/Piutang',
+              label: 'Tagihan',
+            ),
+          ),
+          const _RoleTab(
+            title: 'Laporan & Pajak',
+            page: ReportsHubPage(),
+            destination: NavigationDestination(
+              icon: Icon(Icons.analytics_outlined),
+              selectedIcon: Icon(Icons.analytics_rounded),
+              label: 'Laporan',
             ),
           ),
         ];
@@ -174,26 +233,53 @@ class _RoleShellPageState extends ConsumerState<RoleShellPage> {
               label: 'Approval',
             ),
           ),
-        ];
-
-      case UserRole.finance:
-        return [
-          _RoleTab(
-            title: 'Beranda Finance',
-            page: FinanceDashboardPage(onSwitchTab: _setTab),
-            destination: const NavigationDestination(
-              icon: Icon(Icons.account_balance_outlined),
-              selectedIcon: Icon(Icons.account_balance_rounded),
-              label: 'Beranda',
-            ),
-          ),
           const _RoleTab(
-            title: 'Laporan & Audit Log',
+            title: 'Laporan Keuangan',
             page: ReportsHubPage(),
             destination: NavigationDestination(
               icon: Icon(Icons.analytics_outlined),
               selectedIcon: Icon(Icons.analytics_rounded),
-              label: 'Laporan & Log',
+              label: 'Laporan',
+            ),
+          ),
+        ];
+
+      case UserRole.admin:
+        return [
+          _RoleTab(
+            title: 'Beranda Admin',
+            page: AdminDashboardPage(onSwitchTab: _setTab),
+            destination: const NavigationDestination(
+              icon: Icon(Icons.admin_panel_settings_outlined),
+              selectedIcon: Icon(Icons.admin_panel_settings_rounded),
+              label: 'Beranda',
+            ),
+          ),
+          const _RoleTab(
+            title: 'Manajemen Pengguna',
+            page: AdminUsersPage(),
+            destination: NavigationDestination(
+              icon: Icon(Icons.group_outlined),
+              selectedIcon: Icon(Icons.group_rounded),
+              label: 'Pengguna',
+            ),
+          ),
+          const _RoleTab(
+            title: 'Master Data',
+            page: MasterDataPage(),
+            destination: NavigationDestination(
+              icon: Icon(Icons.tune_rounded),
+              selectedIcon: Icon(Icons.tune_rounded),
+              label: 'Master Data',
+            ),
+          ),
+          const _RoleTab(
+            title: 'Log Aktivitas',
+            page: AuditLogViewer(),
+            destination: NavigationDestination(
+              icon: Icon(Icons.history_outlined),
+              selectedIcon: Icon(Icons.history_rounded),
+              label: 'Log',
             ),
           ),
         ];

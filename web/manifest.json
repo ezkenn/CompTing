@@ -1,11 +1,11 @@
 {
-    "name": "compting",
-    "short_name": "compting",
+    "name": "CompTing — Company Accounting",
+    "short_name": "CompTing",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#FFFFFF",
+    "theme_color": "#1C2B3A",
+    "description": "Mobile-First Operational Company Accounting & Finance Application.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

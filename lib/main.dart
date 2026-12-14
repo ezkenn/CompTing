@@ -1,7 +1,8 @@
 import 'package:compting/app.dart';
 import 'package:compting/core/config/app_env.dart';
-import 'package:compting/core/constants/app_colors.dart';
 import 'package:compting/core/services/notification_service.dart';
+import 'package:compting/core/theme/app_theme.dart';
+import 'package:compting/core/widgets/compting_splash_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -63,55 +64,18 @@ class _CompTingBootstrapState extends State<_CompTingBootstrap> {
 
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        backgroundColor: AppColors.surface,
-        body: Center(
-          child: _initError != null
-              ? Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.error_outline_rounded,
-                        size: 48,
-                        color: AppColors.danger,
-                      ),
-                      const SizedBox(height: 12),
-                      const Text(
-                        'Gagal menginisialisasi aplikasi',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      ElevatedButton(
-                        onPressed: () {
-                          setState(() => _initError = null);
-                          _bootstrap();
-                        },
-                        child: const Text('Coba Lagi'),
-                      ),
-                    ],
-                  ),
-                )
-              : const Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircularProgressIndicator(color: AppColors.primary),
-                    SizedBox(height: 16),
-                    Text(
-                      'Memuat CompTing...',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-        ),
+      theme: AppTheme.light,
+      home: CompTingSplashView(
+        enableHero: false,
+        errorMessage: _initError != null
+            ? 'Gagal menginisialisasi aplikasi. Periksa koneksi jaringan Anda.'
+            : null,
+        onRetry: _initError != null
+            ? () {
+                setState(() => _initError = null);
+                _bootstrap();
+              }
+            : null,
       ),
     );
   }

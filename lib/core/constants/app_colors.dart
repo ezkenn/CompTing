@@ -5,6 +5,7 @@ abstract final class AppColors {
   static const Color primary = Color(0xFF263C7B);
   static const Color primaryDeep = Color(0xFF1E3A8A);
   static const Color darkNavy = Color(0xFF1E293B);
+  static const Color heroDark = Color(0xFF1C2B3A);
   static const Color accent = Color(0xFF00A980);
 
   // Neutral Surfaces & Text

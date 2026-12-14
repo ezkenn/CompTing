@@ -1,4 +1,5 @@
 import 'package:compting/core/constants/app_colors.dart';
+import 'package:compting/core/services/offline_sync_provider.dart';
 import 'package:compting/features/auth/presentation/providers/auth_provider.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -20,6 +21,7 @@ class ProfileSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(currentUserProvider);
+    final syncState = ref.watch(offlineSyncProvider);
     if (user == null) return const SizedBox.shrink();
 
     final initials = user.fullName
@@ -46,7 +48,7 @@ class ProfileSheet extends ConsumerWidget {
             const SizedBox(height: 20),
             CircleAvatar(
               radius: 30,
-              backgroundColor: AppColors.primary,
+              backgroundColor: AppColors.heroDark,
               child: Text(
                 initials,
                 style: const TextStyle(
@@ -73,51 +75,69 @@ class ProfileSheet extends ConsumerWidget {
                 color: AppColors.textSecondary,
               ),
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
               decoration: BoxDecoration(
-                color: AppColors.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(99),
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: AppColors.borderStrong),
               ),
               child: Text(
                 'Peran: ${user.role.label}',
                 style: const TextStyle(
-                  color: AppColors.primary,
+                  color: AppColors.textPrimary,
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
               ),
             ),
             const SizedBox(height: 16),
-            // Container(
-            //   width: double.infinity,
-            //   padding: const EdgeInsets.all(12),
-            //   decoration: BoxDecoration(
-            //     color: AppColors.background,
-            //     borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            //     border: Border.all(color: AppColors.border),
-            //   ),
-            //   child: const Row(
-            //     children: [
-            //       Icon(
-            //         Icons.cloud_done_outlined,
-            //         size: 18,
-            //         color: AppColors.accent,
-            //       ),
-            //       SizedBox(width: 10),
-            //       Expanded(
-            //         child: Text(
-            //           'Terhubung ke Supabase Realtime',
-            //           style: TextStyle(
-            //             fontSize: 12,
-            //             color: AppColors.textSecondary,
-            //           ),
-            //         ),
-            //       ),
-            //     ],
-            //   ),
-            // ),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    syncState.isOnline
+                        ? Icons.cloud_done_outlined
+                        : Icons.cloud_off_rounded,
+                    size: 18,
+                    color: syncState.isOnline
+                        ? AppColors.accent
+                        : AppColors.warning,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      syncState.isOnline
+                          ? syncState.pendingCount > 0
+                              ? 'Online • ${syncState.pendingCount} antrean belum tersinkron'
+                              : 'Online • Semua data tersinkronisasi'
+                          : 'Offline • ${syncState.pendingCount} transaksi tersimpan lokal',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ),
+                  if (syncState.pendingCount > 0)
+                    TextButton(
+                      onPressed: syncState.isSyncing
+                          ? null
+                          : () => ref
+                              .read(offlineSyncProvider.notifier)
+                              .syncPending(),
+                      child: const Text('Sync'),
+                    ),
+                ],
+              ),
+            ),
             const SizedBox(height: 20),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(

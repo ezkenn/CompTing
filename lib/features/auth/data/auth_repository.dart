@@ -21,18 +21,35 @@ class AuthRepository {
     final user = client.auth.currentUser;
     if (user == null) return null;
 
-    final row = await client
-        .from('profiles')
-        .select('id, full_name, role')
-        .eq('id', user.id)
-        .maybeSingle()
-        .timeout(const Duration(seconds: 15));
+    Map<String, dynamic>? row;
+    try {
+      row = await client
+          .from('profiles')
+          .select('id, full_name, email, role, is_active')
+          .eq('id', user.id)
+          .maybeSingle()
+          .timeout(const Duration(seconds: 15));
+    } on PostgrestException {
+      // Fallback jika kolom email/is_active belum dimigrasi
+      row = await client
+          .from('profiles')
+          .select('id, full_name, role')
+          .eq('id', user.id)
+          .maybeSingle()
+          .timeout(const Duration(seconds: 15));
+    }
 
     if (row == null) {
       await client.auth.signOut();
       return null;
     }
-    return UserProfile.fromJson(row, emailFallback: user.email ?? '');
+
+    final profile = UserProfile.fromJson(row, emailFallback: user.email ?? '');
+    if (!profile.isActive) {
+      await client.auth.signOut();
+      return null;
+    }
+    return profile;
   }
 
   Future<UserProfile> signIn({
@@ -53,21 +70,40 @@ class AuthRepository {
         throw const AuthExceptionMessage('Autentikasi gagal. Coba lagi.');
       }
 
-      final row = await client
-          .from('profiles')
-          .select('id, full_name, role')
-          .eq('id', user.id)
-          .maybeSingle()
-          .timeout(const Duration(seconds: 15));
+      Map<String, dynamic>? row;
+      try {
+        row = await client
+            .from('profiles')
+            .select('id, full_name, email, role, is_active')
+            .eq('id', user.id)
+            .maybeSingle()
+            .timeout(const Duration(seconds: 15));
+      } on PostgrestException {
+        row = await client
+            .from('profiles')
+            .select('id, full_name, role')
+            .eq('id', user.id)
+            .maybeSingle()
+            .timeout(const Duration(seconds: 15));
+      }
 
       if (row == null) {
         await client.auth.signOut();
         throw const AuthExceptionMessage(
-          'Profil akun belum terdaftar di sistem. Hubungi admin Finance.',
+          'Profil akun belum terdaftar di sistem. Hubungi Admin.',
         );
       }
 
-      return UserProfile.fromJson(row, emailFallback: user.email ?? cleanEmail);
+      final profile =
+          UserProfile.fromJson(row, emailFallback: user.email ?? cleanEmail);
+      if (!profile.isActive) {
+        await client.auth.signOut();
+        throw const AuthExceptionMessage(
+          'Akun Anda sedang dinonaktifkan oleh Admin.',
+        );
+      }
+
+      return profile;
     } on TimeoutException {
       throw const AuthExceptionMessage(
         'Koneksi ke server melebihi batas waktu. Periksa jaringan Anda dan coba lagi.',

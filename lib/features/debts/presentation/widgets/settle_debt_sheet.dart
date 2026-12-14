@@ -1,10 +1,16 @@
+import 'dart:io';
+
 import 'package:compting/core/constants/app_colors.dart';
+import 'package:compting/core/utils/currency_formatter.dart';
 import 'package:compting/core/utils/error_mapper.dart';
 import 'package:compting/core/widgets/app_text_field.dart';
 import 'package:compting/core/widgets/currency_text.dart';
+import 'package:compting/features/auth/domain/user_profile.dart';
+import 'package:compting/features/auth/presentation/providers/auth_provider.dart';
 import 'package:compting/features/debts/domain/debt_model.dart';
 import 'package:compting/features/debts/presentation/providers/debt_provider.dart';
 import 'package:compting/features/transactions/presentation/providers/transaction_provider.dart';
+import 'package:compting/features/transactions/presentation/widgets/receipt_picker_box.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -30,21 +36,65 @@ class SettleDebtSheet extends ConsumerStatefulWidget {
 }
 
 class _SettleDebtSheetState extends ConsumerState<SettleDebtSheet> {
+  final _amountController = TextEditingController();
   String? _selectedAccountId;
+  File? _proofFile;
+  bool _requestManagerApproval = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _amountController.text = CurrencyFormatter.format(
+      widget.debt.remainingAmount,
+    ).replaceFirst('Rp ', '').trim();
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    super.dispose();
+  }
 
   Future<void> _confirm() async {
     if (_selectedAccountId == null) return;
-    final ok = await ref.read(debtActionProvider.notifier).settle(
-          debt: widget.debt,
-          accountId: _selectedAccountId!,
-        );
+    final payAmount = CurrencyFormatter.parse(_amountController.text);
+    if (payAmount <= 0 || payAmount > widget.debt.remainingAmount) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Nominal pembayaran harus antara Rp 1 s.d. ${CurrencyFormatter.format(widget.debt.remainingAmount)}',
+          ),
+          backgroundColor: AppColors.danger,
+        ),
+      );
+      return;
+    }
+
+    final ok = _requestManagerApproval
+        ? await ref.read(debtActionProvider.notifier).requestPaymentApproval(
+              debt: widget.debt,
+              accountId: _selectedAccountId!,
+              paymentAmount: payAmount,
+              proofFile: _proofFile,
+            )
+        : await ref.read(debtActionProvider.notifier).settle(
+              debt: widget.debt,
+              accountId: _selectedAccountId!,
+              paymentAmount: payAmount,
+              proofFile: _proofFile,
+            );
+
     if (!mounted) return;
     if (ok) {
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${widget.debt.partyName} ditandai Lunas & transaksi kas otomatis tercatat!',
+            _requestManagerApproval
+                ? 'Pengajuan pembayaran utang dikirim ke Manager untuk persetujuan.'
+                : payAmount >= widget.debt.remainingAmount
+                    ? '${widget.debt.partyName} ditandai Lunas & kas otomatis tercatat!'
+                    : 'Pembayaran sebagian (${CurrencyFormatter.format(payAmount)}) berhasil dicatat!',
           ),
           backgroundColor: AppColors.success,
         ),
@@ -56,7 +106,7 @@ class _SettleDebtSheetState extends ConsumerState<SettleDebtSheet> {
           content: Text(
             err != null
                 ? AppErrorMapper.toUserMessage(err)
-                : 'Gagal memproses pelunasan. Silakan coba lagi.',
+                : 'Gagal memproses pembayaran. Silakan coba lagi.',
           ),
           backgroundColor: AppColors.danger,
         ),
@@ -66,12 +116,14 @@ class _SettleDebtSheetState extends ConsumerState<SettleDebtSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final user = ref.watch(currentUserProvider);
     final accountsAsync = ref.watch(accountsProvider);
     final actionState = ref.watch(debtActionProvider);
     final isPiutang = widget.debt.type == DebtType.piutang;
+    final canRequestApproval = !isPiutang && user?.role == UserRole.finance;
 
     return SafeArea(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(
           24,
           16,
@@ -102,19 +154,23 @@ class _SettleDebtSheetState extends ConsumerState<SettleDebtSheet> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
                 Text(
-                  isPiutang ? 'Konfirmasi Terima Pelunasan' : 'Bayar Utang Supplier',
+                  widget.debt.isReimbursement
+                      ? 'Bayar Reimbursement Karyawan'
+                      : isPiutang
+                          ? 'Catat Pembayaran Piutang'
+                          : 'Bayar Utang Supplier',
                   style: const TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 4),
                 Text(
-                  '${widget.debt.partyName} • Pelunasan akan otomatis membuat transaksi ${isPiutang ? 'Kas Masuk' : 'Kas Keluar'}.',
+                  '${widget.debt.partyName} • Mendukung pembayaran penuh maupun sebagian (parsial).',
                   style: const TextStyle(
-                    fontSize: 13,
+                    fontSize: 12.5,
                     color: AppColors.textSecondary,
                   ),
                 ),
@@ -131,14 +187,14 @@ class _SettleDebtSheetState extends ConsumerState<SettleDebtSheet> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       const Text(
-                        'Nominal Pelunasan',
+                        'Sisa Tagihan',
                         style: TextStyle(
                           fontSize: 13,
                           color: AppColors.textSecondary,
                         ),
                       ),
                       CurrencyText(
-                        widget.debt.amount,
+                        widget.debt.remainingAmount,
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w800,
@@ -150,34 +206,80 @@ class _SettleDebtSheetState extends ConsumerState<SettleDebtSheet> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
+                AppTextField(
+                  label: 'Nominal Pembayaran Sekarang',
+                  controller: _amountController,
+                  prefixText: 'Rp ',
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [RupiahInputFormatter()],
+                ),
+                const SizedBox(height: 14),
                 AppFieldLabel(
-                  isPiutang ? 'Masuk ke Akun Kas/Bank' : 'Bayar dari Akun Kas/Bank',
+                  isPiutang
+                      ? 'Masuk ke Akun Kas/Bank'
+                      : 'Bayar dari Akun Kas/Bank',
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   initialValue: _selectedAccountId,
+                  isExpanded: true,
                   items: accounts
                       .map(
                         (a) => DropdownMenuItem(
                           value: a.id,
-                          child: Text(a.name),
+                          child: Text(
+                            '${a.name} (${CurrencyFormatter.formatCompact(a.balance)})',
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       )
                       .toList(),
                   onChanged: (v) => setState(() => _selectedAccountId = v),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 14),
+                ReceiptPickerBox(
+                  onChanged: (file) => _proofFile = file,
+                ),
+                if (canRequestApproval) ...[
+                  const SizedBox(height: 10),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    activeThumbColor: AppColors.accent,
+                    title: const Text(
+                      'Ajukan Approval Manager Dulu',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Aktifkan untuk pembayaran utang besar yang butuh persetujuan Manager.',
+                      style: TextStyle(fontSize: 11.5),
+                    ),
+                    value: _requestManagerApproval,
+                    onChanged: (v) =>
+                        setState(() => _requestManagerApproval = v),
+                  ),
+                ],
+                const SizedBox(height: 18),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.accent,
                   ),
                   onPressed: actionState.isLoading ? null : _confirm,
-                  icon: const Icon(Icons.check_circle_outline_rounded, size: 18),
+                  icon: Icon(
+                    _requestManagerApproval
+                        ? Icons.send_rounded
+                        : Icons.check_circle_outline_rounded,
+                    size: 18,
+                  ),
                   label: Text(
                     actionState.isLoading
-                        ? 'Memproses Pelunasan...'
-                        : 'Tandai Lunas Sekarang',
+                        ? 'Memproses...'
+                        : _requestManagerApproval
+                            ? 'Ajukan Pembayaran ke Manager'
+                            : 'Simpan Pembayaran',
                   ),
                 ),
               ],

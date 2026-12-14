@@ -5,6 +5,8 @@ import 'package:compting/core/utils/error_mapper.dart';
 import 'package:compting/core/utils/validators.dart';
 import 'package:compting/core/widgets/app_card.dart';
 import 'package:compting/core/widgets/app_text_field.dart';
+import 'package:compting/features/auth/domain/user_profile.dart';
+import 'package:compting/features/auth/presentation/providers/auth_provider.dart';
 import 'package:compting/features/debts/domain/debt_model.dart';
 import 'package:compting/features/debts/presentation/providers/debt_provider.dart';
 import 'package:flutter/material.dart';
@@ -21,16 +23,32 @@ class DebtFormPage extends ConsumerStatefulWidget {
 class _DebtFormPageState extends ConsumerState<DebtFormPage> {
   final _formKey = GlobalKey<FormState>();
   final _partyController = TextEditingController();
+  final _invoiceController = TextEditingController();
   final _amountController = TextEditingController();
   final _notesController = TextEditingController();
 
   DebtType _type = DebtType.piutang;
+  bool _isReimbursement = false;
   DateTime _dueDate = DateTime.now().add(const Duration(days: 7));
   bool _reminderEnabled = true;
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final user = ref.read(currentUserProvider);
+      if (user?.role == UserRole.staf) {
+        setState(() {
+          _type = DebtType.utang;
+        });
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _partyController.dispose();
+    _invoiceController.dispose();
     _amountController.dispose();
     _notesController.dispose();
     super.dispose();
@@ -54,11 +72,15 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
     final ok = await ref.read(debtActionProvider.notifier).create(
           type: _type,
           partyName: _partyController.text.trim(),
+          invoiceNumber: _invoiceController.text.trim().isEmpty
+              ? null
+              : _invoiceController.text.trim(),
           amount: CurrencyFormatter.parse(_amountController.text),
           dueDate: _dueDate,
           notes: _notesController.text.trim().isEmpty
               ? null
               : _notesController.text.trim(),
+          isReimbursement: _type == DebtType.utang && _isReimbursement,
           reminderEnabled: _reminderEnabled,
         );
 
@@ -68,13 +90,13 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
         SnackBar(
           content: Text(
             _reminderEnabled
-                ? 'Tagihan disimpan & pengingat jatuh tempo dijadwalkan!'
+                ? 'Tagihan disimpan & pengingat H-3, H-1, dan Hari-H dijadwalkan!'
                 : 'Tagihan berhasil disimpan!',
           ),
           backgroundColor: AppColors.success,
         ),
       );
-      context.pop();
+      context.pop(true);
     } else {
       final err = ref.read(debtActionProvider).error;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -92,10 +114,14 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
 
   @override
   Widget build(BuildContext context) {
+    final user = ref.watch(currentUserProvider);
+    final isStaf = user?.role == UserRole.staf;
     final actionState = ref.watch(debtActionProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Tambah Utang / Piutang')),
+      appBar: AppBar(
+        title: Text(isStaf ? 'Ajukan Utang / Reimburse' : 'Tambah Tagihan'),
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Form(
@@ -104,32 +130,69 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const AppFieldLabel('Kategori Kewajiban / Tagihan'),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<DebtType>(
-                    segments: const [
-                      ButtonSegment(
-                        value: DebtType.piutang,
-                        label: Text('Piutang'),
-                      ),
-                      ButtonSegment(
-                        value: DebtType.utang,
-                        label: Text('Utang'),
-                      ),
-                    ],
-                    selected: {_type},
-                    onSelectionChanged: (s) =>
-                        setState(() => _type = s.first),
+                if (!isStaf) ...[
+                  const AppFieldLabel('Kategori Kewajiban / Tagihan'),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<DebtType>(
+                      segments: const [
+                        ButtonSegment(
+                          value: DebtType.piutang,
+                          label: Text('Piutang'),
+                        ),
+                        ButtonSegment(
+                          value: DebtType.utang,
+                          label: Text('Utang'),
+                        ),
+                      ],
+                      selected: {_type},
+                      onSelectionChanged: (s) => setState(() {
+                        _type = s.first;
+                        if (_type == DebtType.piutang) {
+                          _isReimbursement = false;
+                        }
+                      }),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 18),
+                  const SizedBox(height: 14),
+                ],
+
+                if (_type == DebtType.utang) ...[
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    activeThumbColor: AppColors.accent,
+                    title: const Text(
+                      'Tandai sebagai Reimbursement Karyawan',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: const Text(
+                      'Utang perusahaan ke karyawan yang menalangi biaya operasional.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    value: _isReimbursement,
+                    onChanged: (v) {
+                      setState(() {
+                        _isReimbursement = v;
+                        if (v && _partyController.text.isEmpty && user != null) {
+                          _partyController.text =
+                              'Reimbursement - ${user.fullName}';
+                        }
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                ],
 
                 AppTextField(
-                  label: _type == DebtType.piutang
-                      ? 'Nama Customer / Klien'
-                      : 'Nama Supplier / Vendor',
+                  label: _isReimbursement
+                      ? 'Nama Karyawan (Penerima Reimburse)'
+                      : _type == DebtType.piutang
+                          ? 'Nama Customer / Klien'
+                          : 'Nama Supplier / Vendor',
                   controller: _partyController,
                   hintText: _type == DebtType.piutang
                       ? 'Contoh: PT Global Retail Sejahtera'
@@ -141,7 +204,16 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
                     maxLength: 150,
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
+
+                AppTextField(
+                  label: 'Nomor Invoice / Referensi',
+                  controller: _invoiceController,
+                  hintText: 'Contoh: INV-2026-001',
+                  isRequired: false,
+                  prefixIcon: Icons.tag_rounded,
+                ),
+                const SizedBox(height: 16),
 
                 AppTextField(
                   label: 'Nominal Tagihan (Rupiah)',
@@ -152,7 +224,7 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
                   inputFormatters: [RupiahInputFormatter()],
                   validator: AppValidators.positiveAmount,
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
 
                 const AppFieldLabel('Tanggal Jatuh Tempo'),
                 const SizedBox(height: 8),
@@ -170,10 +242,10 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
 
                 AppTextField(
-                  label: 'Nomor Invoice / Catatan',
+                  label: 'Catatan Tambahan',
                   controller: _notesController,
                   hintText: 'Opsional: Nomor PO atau termin pembayaran',
                   isRequired: false,
@@ -184,17 +256,18 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
                     maxLength: 500,
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
 
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   activeThumbColor: AppColors.accent,
                   title: const Text(
-                    'Pengingat Jatuh Tempo Otomatis',
-                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                    'Pengingat Jatuh Tempo (H-3, H-1, Hari-H)',
+                    style:
+                        TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
                   ),
                   subtitle: const Text(
-                    'Kirim notifikasi lokal pada tanggal jatuh tempo pukul 09:00',
+                    'Kirim notifikasi otomatis pukul 09:00',
                     style: TextStyle(fontSize: 12),
                   ),
                   value: _reminderEnabled,
@@ -203,6 +276,9 @@ class _DebtFormPageState extends ConsumerState<DebtFormPage> {
                 const SizedBox(height: 18),
 
                 ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.heroDark,
+                  ),
                   onPressed: actionState.isLoading ? null : _submit,
                   icon: const Icon(Icons.save_outlined, size: 18),
                   label: Text(
