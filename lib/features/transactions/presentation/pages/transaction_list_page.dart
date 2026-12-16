@@ -511,6 +511,7 @@ class _TransactionListPageState extends ConsumerState<TransactionListPage> {
       ),
       floatingActionButton: canCreate
           ? FloatingActionButton.extended(
+              heroTag: 'fab_transaction_list',
               onPressed: () async {
                 final created = await context.push<bool>(
                   RoutePaths.transactionNew,

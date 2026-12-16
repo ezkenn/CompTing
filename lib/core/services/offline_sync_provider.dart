@@ -27,6 +27,22 @@ class OfflineSyncState {
 
   int get pendingCount => queue.length;
 
+  List<OfflineTransactionItem> queueForUser(String? userId) {
+    if (userId == null) return const [];
+    return queue.where((e) => e.userId == userId).toList();
+  }
+
+  int pendingCountForUser(String? userId) => queueForUser(userId).length;
+
+  String? firstSyncErrorForUser(String? userId) {
+    for (final item in queueForUser(userId)) {
+      if (item.lastError != null && item.lastError!.trim().isNotEmpty) {
+        return item.lastError;
+      }
+    }
+    return null;
+  }
+
   OfflineSyncState copyWith({
     bool? isOnline,
     bool? isSyncing,
@@ -46,6 +62,14 @@ class OfflineSyncState {
 
 class OfflineSyncController extends StateNotifier<OfflineSyncState> {
   OfflineSyncController(this._ref) : super(const OfflineSyncState()) {
+    _ref.listen<UserProfile?>(currentUserProvider, (prev, next) {
+      if (next != null &&
+          prev?.id != next.id &&
+          state.pendingCountForUser(next.id) > 0 &&
+          !state.isSyncing) {
+        unawaited(syncPending());
+      }
+    });
     _init();
   }
 
@@ -69,11 +93,16 @@ class OfflineSyncController extends StateNotifier<OfflineSyncState> {
       if (!mounted) return;
       final wasOffline = !state.isOnline;
       state = state.copyWith(isOnline: isOnline);
-      if (isOnline && state.queue.isNotEmpty && !state.isSyncing) {
-        await syncPending();
-      } else if (isOnline && wasOffline) {
+      if (isOnline && wasOffline) {
         _ref.invalidate(accountsProvider);
         _ref.invalidate(categoriesProvider);
+        _ref.invalidate(costCentersProvider);
+      }
+      final actorId = _ref.read(currentUserProvider)?.id;
+      if (isOnline &&
+          state.pendingCountForUser(actorId) > 0 &&
+          !state.isSyncing) {
+        await syncPending();
       }
     });
   }
@@ -178,6 +207,9 @@ class OfflineSyncController extends StateNotifier<OfflineSyncState> {
     final actor = _ref.read(currentUserProvider);
     if (actor == null) return 0;
 
+    final userItems = state.queueForUser(actor.id);
+    if (userItems.isEmpty) return 0;
+
     final online = await _storage.hasInternetConnection();
     if (!online) {
       if (mounted) state = state.copyWith(isOnline: false);
@@ -187,15 +219,11 @@ class OfflineSyncController extends StateNotifier<OfflineSyncState> {
     if (mounted) state = state.copyWith(isSyncing: true, isOnline: true);
 
     final repo = _ref.read(transactionRepositoryProvider);
-    final remaining = <OfflineTransactionItem>[];
-    var syncedCount = 0;
+    final syncedLocalIds = <String>{};
+    final errorByLocalId = <String, String?>{};
+    var networkDropped = false;
 
-    for (final item in state.queue) {
-      if (item.userId != actor.id) {
-        remaining.add(item);
-        continue;
-      }
-
+    for (final item in userItems) {
       try {
         File? receiptFile;
         if (item.localReceiptPath != null &&
@@ -251,22 +279,32 @@ class OfflineSyncController extends StateNotifier<OfflineSyncState> {
         }
 
         await _storage.deleteLocalReceipt(item.localReceiptPath);
-        syncedCount += 1;
+        syncedLocalIds.add(item.localId);
       } catch (e) {
         if (AppErrorMapper.isNetworkError(e)) {
-          remaining.add(item);
-          if (mounted) state = state.copyWith(isOnline: false);
+          networkDropped = true;
+          errorByLocalId[item.localId] = null;
         } else {
-          remaining.add(
-            item.copyWith(lastError: AppErrorMapper.toUserMessage(e)),
-          );
+          errorByLocalId[item.localId] = AppErrorMapper.toUserMessage(e);
         }
       }
     }
 
+    final remaining = <OfflineTransactionItem>[];
+    for (final item in state.queue) {
+      if (syncedLocalIds.contains(item.localId)) continue;
+      if (errorByLocalId.containsKey(item.localId)) {
+        remaining.add(item.copyWith(lastError: errorByLocalId[item.localId]));
+      } else {
+        remaining.add(item);
+      }
+    }
+
+    final syncedCount = syncedLocalIds.length;
     await _storage.saveQueue(remaining);
     if (mounted) {
       state = state.copyWith(
+        isOnline: networkDropped ? false : state.isOnline,
         isSyncing: false,
         queue: remaining,
         lastSyncedCount: syncedCount,
@@ -276,6 +314,7 @@ class OfflineSyncController extends StateNotifier<OfflineSyncState> {
 
     if (syncedCount > 0) {
       _ref.invalidate(transactionsProvider);
+      _ref.invalidate(accountsProvider);
     }
 
     return syncedCount;

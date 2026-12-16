@@ -46,6 +46,7 @@ class _RoleShellPageState extends ConsumerState<RoleShellPage> {
     }
 
     final syncState = ref.watch(offlineSyncProvider);
+    final userPendingSyncCount = syncState.pendingCountForUser(user.id);
     final pendingCount = user.role == UserRole.manager
         ? ref.watch(pendingApprovalsCountProvider)
         : 0;
@@ -88,14 +89,37 @@ class _RoleShellPageState extends ConsumerState<RoleShellPage> {
           ],
         ),
         actions: [
-          if (!syncState.isOnline || syncState.pendingCount > 0)
+          if (!syncState.isOnline || userPendingSyncCount > 0)
             IconButton(
               tooltip: 'Status Sinkronisasi Offline',
-              onPressed: () =>
-                  ref.read(offlineSyncProvider.notifier).syncPending(),
+              onPressed: () async {
+                final synced = await ref
+                    .read(offlineSyncProvider.notifier)
+                    .syncPending();
+                if (!context.mounted) return;
+                if (userPendingSyncCount == 0 && synced == 0) return;
+                final latestErr = ref
+                    .read(offlineSyncProvider)
+                    .firstSyncErrorForUser(user.id);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      synced > 0
+                          ? '$synced transaksi offline berhasil disinkronkan!'
+                          : latestErr ??
+                              'Belum dapat menyinkronkan. Periksa koneksi internet.',
+                    ),
+                    backgroundColor: synced > 0
+                        ? AppColors.success
+                        : latestErr != null
+                            ? AppColors.danger
+                            : AppColors.warning,
+                  ),
+                );
+              },
               icon: Badge(
-                isLabelVisible: syncState.pendingCount > 0,
-                label: Text('${syncState.pendingCount}'),
+                isLabelVisible: userPendingSyncCount > 0,
+                label: Text('$userPendingSyncCount'),
                 child: Icon(
                   syncState.isOnline
                       ? Icons.cloud_upload_outlined

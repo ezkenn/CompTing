@@ -426,15 +426,23 @@ class TransactionDetailPage extends ConsumerWidget {
                         .read(offlineSyncProvider.notifier)
                         .syncPending();
                     if (!context.mounted) return;
+                    final userId = ref.read(currentUserProvider)?.id;
+                    final latestErr = ref
+                        .read(offlineSyncProvider)
+                        .firstSyncErrorForUser(userId);
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
                           synced > 0
                               ? 'Berhasil disinkronkan ke server!'
-                              : 'Belum dapat tersambung ke server.',
+                              : latestErr ??
+                                  'Belum dapat tersambung ke server.',
                         ),
-                        backgroundColor:
-                            synced > 0 ? AppColors.success : AppColors.warning,
+                        backgroundColor: synced > 0
+                            ? AppColors.success
+                            : latestErr != null
+                                ? AppColors.danger
+                                : AppColors.warning,
                       ),
                     );
                     if (synced > 0) context.pop(true);

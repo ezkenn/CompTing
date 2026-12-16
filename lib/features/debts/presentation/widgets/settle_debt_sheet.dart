@@ -5,8 +5,8 @@ import 'package:compting/core/utils/currency_formatter.dart';
 import 'package:compting/core/utils/error_mapper.dart';
 import 'package:compting/core/widgets/app_text_field.dart';
 import 'package:compting/core/widgets/currency_text.dart';
-import 'package:compting/features/auth/domain/user_profile.dart';
 import 'package:compting/features/auth/presentation/providers/auth_provider.dart';
+import 'package:compting/features/debts/data/debt_repository.dart';
 import 'package:compting/features/debts/domain/debt_model.dart';
 import 'package:compting/features/debts/presentation/providers/debt_provider.dart';
 import 'package:compting/features/transactions/presentation/providers/transaction_provider.dart';
@@ -39,7 +39,6 @@ class _SettleDebtSheetState extends ConsumerState<SettleDebtSheet> {
   final _amountController = TextEditingController();
   String? _selectedAccountId;
   File? _proofFile;
-  bool _requestManagerApproval = false;
 
   @override
   void initState() {
@@ -47,16 +46,25 @@ class _SettleDebtSheetState extends ConsumerState<SettleDebtSheet> {
     _amountController.text = CurrencyFormatter.format(
       widget.debt.remainingAmount,
     ).replaceFirst('Rp ', '').trim();
+    _amountController.addListener(_onAmountChanged);
+  }
+
+  void _onAmountChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
+    _amountController.removeListener(_onAmountChanged);
     _amountController.dispose();
     super.dispose();
   }
 
   Future<void> _confirm() async {
     if (_selectedAccountId == null) return;
+    final user = ref.read(currentUserProvider);
+    if (user == null) return;
+
     final payAmount = CurrencyFormatter.parse(_amountController.text);
     if (payAmount <= 0 || payAmount > widget.debt.remainingAmount) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -70,7 +78,13 @@ class _SettleDebtSheetState extends ConsumerState<SettleDebtSheet> {
       return;
     }
 
-    final ok = _requestManagerApproval
+    final requiresApproval = DebtRepository.requiresManagerApproval(
+      debt: widget.debt,
+      actor: user,
+      paymentAmount: payAmount,
+    );
+
+    final ok = requiresApproval
         ? await ref.read(debtActionProvider.notifier).requestPaymentApproval(
               debt: widget.debt,
               accountId: _selectedAccountId!,
@@ -90,8 +104,8 @@ class _SettleDebtSheetState extends ConsumerState<SettleDebtSheet> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            _requestManagerApproval
-                ? 'Pengajuan pembayaran utang dikirim ke Manager untuk persetujuan.'
+            requiresApproval
+                ? 'Nominal > Rp 5.000.000 — pengajuan pembayaran dikirim ke Manager untuk persetujuan.'
                 : payAmount >= widget.debt.remainingAmount
                     ? '${widget.debt.partyName} ditandai Lunas & kas otomatis tercatat!'
                     : 'Pembayaran sebagian (${CurrencyFormatter.format(payAmount)}) berhasil dicatat!',
@@ -120,7 +134,13 @@ class _SettleDebtSheetState extends ConsumerState<SettleDebtSheet> {
     final accountsAsync = ref.watch(accountsProvider);
     final actionState = ref.watch(debtActionProvider);
     final isPiutang = widget.debt.type == DebtType.piutang;
-    final canRequestApproval = !isPiutang && user?.role == UserRole.finance;
+    final payAmount = CurrencyFormatter.parse(_amountController.text);
+    final requiresApproval = user != null &&
+        DebtRepository.requiresManagerApproval(
+          debt: widget.debt,
+          actor: user,
+          paymentAmount: payAmount,
+        );
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -241,25 +261,52 @@ class _SettleDebtSheetState extends ConsumerState<SettleDebtSheet> {
                 ReceiptPickerBox(
                   onChanged: (file) => _proofFile = file,
                 ),
-                if (canRequestApproval) ...[
-                  const SizedBox(height: 10),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    activeThumbColor: AppColors.accent,
-                    title: const Text(
-                      'Ajukan Approval Manager Dulu',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                if (requiresApproval) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.warning.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: AppColors.warning.withValues(alpha: 0.45),
                       ),
                     ),
-                    subtitle: const Text(
-                      'Aktifkan untuk pembayaran utang besar yang butuh persetujuan Manager.',
-                      style: TextStyle(fontSize: 11.5),
+                    child: const Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.verified_user_outlined,
+                          size: 19,
+                          color: AppColors.warning,
+                        ),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Otomatis Memerlukan Approval Manager',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.textPrimary,
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Pembayaran utang di atas Rp 5.000.000 otomatis diajukan ke Manager sebelum saldo kas dipotong.',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                    value: _requestManagerApproval,
-                    onChanged: (v) =>
-                        setState(() => _requestManagerApproval = v),
                   ),
                 ],
                 const SizedBox(height: 18),
@@ -269,7 +316,7 @@ class _SettleDebtSheetState extends ConsumerState<SettleDebtSheet> {
                   ),
                   onPressed: actionState.isLoading ? null : _confirm,
                   icon: Icon(
-                    _requestManagerApproval
+                    requiresApproval
                         ? Icons.send_rounded
                         : Icons.check_circle_outline_rounded,
                     size: 18,
@@ -277,7 +324,7 @@ class _SettleDebtSheetState extends ConsumerState<SettleDebtSheet> {
                   label: Text(
                     actionState.isLoading
                         ? 'Memproses...'
-                        : _requestManagerApproval
+                        : requiresApproval
                             ? 'Ajukan Pembayaran ke Manager'
                             : 'Simpan Pembayaran',
                   ),

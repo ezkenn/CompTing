@@ -458,14 +458,16 @@ class _TransactionFormPageState extends ConsumerState<TransactionFormPage> {
                           const SizedBox(height: 16),
 
                           // Perhitungan Pajak Dasar (PPN & PPh)
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: AppColors.background,
+                          Material(
+                            color: AppColors.background,
+                            shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
-                              border: Border.all(color: AppColors.border),
+                              side: const BorderSide(color: AppColors.border),
                             ),
-                            child: Column(
+                            clipBehavior: Clip.antiAlias,
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 const Text(
@@ -601,6 +603,7 @@ class _TransactionFormPageState extends ConsumerState<TransactionFormPage> {
                                 ],
                               ],
                             ),
+                          ),
                           ),
                           const SizedBox(height: 18),
 

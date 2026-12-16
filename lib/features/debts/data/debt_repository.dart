@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:compting/core/services/notification_service.dart';
 import 'package:compting/core/services/receipt_storage_service.dart';
 import 'package:compting/core/utils/validators.dart';
+import 'package:compting/features/approvals/data/approval_repository.dart';
 import 'package:compting/features/auth/domain/user_profile.dart';
 import 'package:compting/features/debts/domain/debt_model.dart';
 import 'package:compting/features/transactions/data/transaction_repository.dart';
@@ -25,6 +26,18 @@ class DebtRepository {
             receiptStorage ?? ReceiptStorageService(client: client);
 
   static const int pageSize = 15;
+  static const double financeDirectPaymentLimit =
+      ApprovalRepository.financeRoutineApprovalLimit;
+
+  static bool requiresManagerApproval({
+    required DebtModel debt,
+    required UserProfile actor,
+    required double paymentAmount,
+  }) {
+    return debt.type == DebtType.utang &&
+        actor.role == UserRole.finance &&
+        paymentAmount > financeDirectPaymentLimit;
+  }
 
   final SupabaseClient client;
   final ReceiptStorageService _receiptStorage;
@@ -248,6 +261,17 @@ class DebtRepository {
     double? paymentAmount,
     File? proofFile,
   }) async {
+    final effectiveAmount = paymentAmount ?? debt.remainingAmount;
+    if (requiresManagerApproval(
+      debt: debt,
+      actor: actor,
+      paymentAmount: effectiveAmount,
+    )) {
+      throw ArgumentError(
+        'Pembayaran utang di atas Rp 5.000.000 memerlukan persetujuan Manager.',
+      );
+    }
+
     String? proofUrl;
     if (proofFile != null) {
       proofUrl = await _receiptStorage.uploadReceipt(
@@ -262,12 +286,13 @@ class DebtRepository {
         params: {
           'p_debt_id': debt.id,
           'p_account_id': accountId,
-          'p_payment_amount': paymentAmount ?? debt.remainingAmount,
+          'p_payment_amount': effectiveAmount,
           'p_payment_proof_url': proofUrl,
         },
       );
-    } on PostgrestException {
-      // Fallback ke signature lama (2 parameter)
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST202') rethrow;
+      // Fallback ke signature lama (2 parameter) hanya jika RPC 4-param belum ada
       await client.rpc(
         'rpc_settle_debt',
         params: {
@@ -277,7 +302,7 @@ class DebtRepository {
       );
     }
 
-    final paidTotal = debt.paidAmount + (paymentAmount ?? debt.remainingAmount);
+    final paidTotal = debt.paidAmount + effectiveAmount;
     if (paidTotal >= debt.amount) {
       await NotificationService.instance.cancelDebtReminder(debt);
     }

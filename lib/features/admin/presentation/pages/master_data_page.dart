@@ -383,6 +383,7 @@ class _AccountsTab extends ConsumerWidget {
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'fab_master_accounts',
         onPressed: () => _openForm(context, ref),
         icon: const Icon(Icons.add_rounded),
         label: const Text('Tambah Rekening/Kas'),
@@ -626,6 +627,7 @@ class _CategoriesTab extends ConsumerWidget {
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'fab_master_categories',
         onPressed: () => _openForm(context, ref),
         icon: const Icon(Icons.add_rounded),
         label: const Text('Tambah Kategori'),
@@ -834,6 +836,7 @@ class _CostCentersTab extends ConsumerWidget {
         },
       ),
       floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'fab_master_cost_centers',
         onPressed: () => _openForm(context, ref),
         icon: const Icon(Icons.add_rounded),
         label: const Text('Tambah Cost Center'),
