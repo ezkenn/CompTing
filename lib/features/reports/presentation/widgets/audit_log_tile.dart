@@ -53,7 +53,7 @@ class AuditLogTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 10),
-              _Row('Aksi', log.action.toUpperCase()),
+              _Row('Aksi', log.actionLabel),
               _Row(
                 'Pelaku',
                 '${log.actorName ?? 'Sistem'}${log.actorRole != null ? ' (${log.actorRole})' : ''}',
@@ -96,7 +96,7 @@ class AuditLogTile extends StatelessWidget {
                   ),
                 ),
                 child: Text(
-                  log.action.toUpperCase(),
+                  log.actionLabel,
                   style: TextStyle(
                     color: _actionColor,
                     fontSize: 10.5,
@@ -116,6 +116,7 @@ class AuditLogTile extends StatelessWidget {
                   ),
                 ),
               ),
+              const SizedBox(width: 8),
               Text(
                 log.tableLabel,
                 style: const TextStyle(

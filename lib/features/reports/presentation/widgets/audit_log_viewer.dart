@@ -46,6 +46,13 @@ class _AuditLogViewerState extends ConsumerState<AuditLogViewer> {
     ('cost_centers', 'Cost Center'),
   ];
 
+  static const _actions = <(String?, String)>[
+    (null, 'Semua'),
+    ('INSERT', 'Tambah Data'),
+    ('UPDATE', 'Perubahan/Approval'),
+    ('DELETE', 'Penghapusan Data'),
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -238,14 +245,14 @@ class _AuditLogViewerState extends ConsumerState<AuditLogViewer> {
                 scrollDirection: Axis.horizontal,
                 child: Row(
                   children: [
-                    for (final act in <String?>[null, 'INSERT', 'UPDATE', 'DELETE'])
+                    for (final (actionKey, label) in _actions)
                       Padding(
                         padding: const EdgeInsets.only(right: 8),
                         child: _LogChip(
-                          label: act ?? 'Semua Aksi',
-                          selected: _actionFilter == act,
+                          label: label,
+                          selected: _actionFilter == actionKey,
                           onTap: () {
-                            setState(() => _actionFilter = act);
+                            setState(() => _actionFilter = actionKey);
                             _load(reset: true);
                           },
                         ),
