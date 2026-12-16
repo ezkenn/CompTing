@@ -3,6 +3,7 @@ import 'package:compting/core/services/offline_sync_service.dart';
 import 'package:compting/core/widgets/app_card.dart';
 import 'package:compting/core/widgets/status_badge.dart';
 import 'package:compting/features/auth/domain/user_profile.dart';
+import 'package:compting/features/dashboard/presentation/widgets/cashflow_chart_card.dart';
 import 'package:compting/features/debts/data/debt_repository.dart';
 import 'package:compting/features/debts/domain/debt_model.dart';
 import 'package:compting/features/reports/domain/financial_report_models.dart';
@@ -236,5 +237,19 @@ void main() {
       ),
       isFalse,
     );
+  });
+
+  test('CashFlowChartCard computes clean per-10jt Y-axis scale without decimal top label', () {
+    final scale43m = CashFlowChartCard.computeAxisScale(43400000);
+    expect(scale43m.interval, 10000000);
+    expect(scale43m.maxY, 50000000);
+
+    final scale22m = CashFlowChartCard.computeAxisScale(22200000);
+    expect(scale22m.interval, 10000000);
+    expect(scale22m.maxY, 30000000);
+
+    final scale5m = CashFlowChartCard.computeAxisScale(5000000);
+    expect(scale5m.interval, 1000000);
+    expect(scale5m.maxY, 5000000);
   });
 }
