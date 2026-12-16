@@ -23,6 +23,19 @@ class AuditLogModel {
   final String? actorName;
   final String? actorRole;
 
+  String get actionLabel {
+    switch (action.toUpperCase()) {
+      case 'INSERT':
+        return 'Tambah Data';
+      case 'UPDATE':
+        return 'Perubahan/Approval';
+      case 'DELETE':
+        return 'Penghapusan Data';
+      default:
+        return action;
+    }
+  }
+
   String get tableLabel {
     switch (targetTable) {
       case 'transactions':

@@ -381,8 +381,31 @@ void main() {
         createdAt: DateTime(2026, 12, 15),
       );
       expect(accLog.tableLabel, 'Rekening & Kas');
+      expect(accLog.actionLabel, 'Perubahan/Approval');
       expect(accLog.readableSummary, contains('Kas Kecil'));
       expect(accLog.readableSummary, contains('→'));
+
+      final insertLog = AuditLogModel(
+        id: 'l3',
+        actorId: 'u-fin',
+        action: 'INSERT',
+        targetTable: 'transactions',
+        targetId: 't1',
+        details: const {},
+        createdAt: DateTime(2026, 12, 15),
+      );
+      expect(insertLog.actionLabel, 'Tambah Data');
+
+      final deleteLog = AuditLogModel(
+        id: 'l4',
+        actorId: 'u-adm',
+        action: 'DELETE',
+        targetTable: 'categories',
+        targetId: 'c1',
+        details: const {},
+        createdAt: DateTime(2026, 12, 15),
+      );
+      expect(deleteLog.actionLabel, 'Penghapusan Data');
     });
 
     testWidgets('AuditLogTile opens detail bottom sheet on tap', (
@@ -412,7 +435,7 @@ void main() {
         ),
       );
 
-      expect(find.text('UPDATE'), findsOneWidget);
+      expect(find.text('Perubahan/Approval'), findsOneWidget);
       expect(find.text('Transaksi'), findsOneWidget);
       expect(find.text('Citra Manager'), findsOneWidget);
 
@@ -421,6 +444,7 @@ void main() {
 
       expect(find.text('Detail Log • Transaksi'), findsOneWidget);
       expect(find.text('Rincian Perubahan'), findsOneWidget);
+      expect(find.text('Perubahan/Approval'), findsNWidgets(2));
     });
   });
 
