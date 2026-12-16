@@ -85,6 +85,17 @@ class TransactionRepository {
     cost_centers(name)
   ''';
 
+  static const String _fullSelectWithoutCostCenters = '''
+    id, transaction_code, user_id, account_id, category_id, cost_center_id,
+    type, amount, base_amount, is_ppn, ppn_rate, ppn_amount,
+    is_pph, pph_rate, pph_amount, funding_source, reimbursement_status,
+    transaction_date, description, receipt_url, status, rejection_note,
+    resubmitted_count, approved_by, approved_at, created_at,
+    profiles!transactions_user_id_fkey(full_name),
+    accounts(name),
+    categories(name, cost_center)
+  ''';
+
   static const String _legacySelect = '''
     id, user_id, account_id, category_id, type, amount, description,
     receipt_url, status, rejection_note, approved_by, created_at,
@@ -92,6 +103,20 @@ class TransactionRepository {
     accounts(name),
     categories(name, cost_center)
   ''';
+
+  static bool isCostCentersSelectError(PostgrestException e) {
+    final msg = e.message.toLowerCase();
+    final details = (e.details?.toString() ?? '').toLowerCase();
+    final hint = (e.hint?.toString() ?? '').toLowerCase();
+    final mentionsCostCenters = msg.contains('cost_centers') ||
+        details.contains('cost_centers') ||
+        hint.contains('cost_centers');
+    if (!mentionsCostCenters) return false;
+    return e.code == '42501' ||
+        e.code == '42P01' ||
+        e.code == 'PGRST200' ||
+        e.code == 'PGRST205';
+  }
 
   Future<List<AccountModel>> fetchAccounts({
     required UserProfile currentUser,
@@ -207,15 +232,32 @@ class TransactionRepository {
     final to = from + pageSize; // fetch +1 to detect hasMore
 
     try {
-      final rows = await _executeTransactionsQuery(
-        selectClause: _fullSelect,
-        currentUser: currentUser,
-        filter: filter,
-        from: from,
-        to: to,
-        onlyOwnForStaff: onlyOwnForStaff,
-        useExtendedColumns: true,
-      );
+      List<dynamic> rows;
+      try {
+        rows = await _executeTransactionsQuery(
+          selectClause: _fullSelect,
+          currentUser: currentUser,
+          filter: filter,
+          from: from,
+          to: to,
+          onlyOwnForStaff: onlyOwnForStaff,
+          useExtendedColumns: true,
+        );
+      } on PostgrestException catch (e) {
+        if (isCostCentersSelectError(e)) {
+          rows = await _executeTransactionsQuery(
+            selectClause: _fullSelectWithoutCostCenters,
+            currentUser: currentUser,
+            filter: filter,
+            from: from,
+            to: to,
+            onlyOwnForStaff: onlyOwnForStaff,
+            useExtendedColumns: true,
+          );
+        } else {
+          rethrow;
+        }
+      }
 
       final hasMore = rows.length > pageSize;
       final items = rows
@@ -247,6 +289,15 @@ class TransactionRepository {
           .take(pageSize)
           .map((e) => TransactionModel.fromJson(e as Map<String, dynamic>))
           .toList();
+
+      if (page == 0 &&
+          filter.searchQuery.isEmpty &&
+          filter.status == null &&
+          filter.type == null &&
+          filter.fundingSource == null) {
+        await _cache.cacheTransactions(currentUser.id, items);
+      }
+
       return PaginatedResult(items: items, hasMore: hasMore, page: page);
     } catch (e) {
       if (AppErrorMapper.isNetworkError(e) && page == 0) {
@@ -384,26 +435,67 @@ class TransactionRepository {
           .single();
       return TransactionModel.fromJson(inserted);
     } on PostgrestException catch (e) {
+      if (isCostCentersSelectError(e)) {
+        try {
+          final inserted = await client
+              .from('transactions')
+              .insert(payload)
+              .select(_fullSelectWithoutCostCenters)
+              .single();
+          return TransactionModel.fromJson(inserted);
+        } on PostgrestException catch (fallbackErr) {
+          if (fallbackErr.code != '42703') rethrow;
+          return _insertLegacyTransaction(
+            actor: actor,
+            accountId: accountId,
+            categoryId: categoryId,
+            type: type,
+            amount: amount,
+            description: description,
+            receiptUrl: receiptUrl,
+          );
+        }
+      }
       if (e.code == '42703') {
         // Fallback jika kolom migrasi belum diterapkan di database
-        final inserted = await client
-            .from('transactions')
-            .insert({
-              'user_id': actor.id,
-              'account_id': accountId,
-              'category_id': categoryId,
-              'type': type.dbValue,
-              'amount': amount,
-              'description': description,
-              'receipt_url': receiptUrl,
-              'status': TransactionStatus.pending.dbValue,
-            })
-            .select(_legacySelect)
-            .single();
-        return TransactionModel.fromJson(inserted);
+        return _insertLegacyTransaction(
+          actor: actor,
+          accountId: accountId,
+          categoryId: categoryId,
+          type: type,
+          amount: amount,
+          description: description,
+          receiptUrl: receiptUrl,
+        );
       }
       rethrow;
     }
+  }
+
+  Future<TransactionModel> _insertLegacyTransaction({
+    required UserProfile actor,
+    required String accountId,
+    required String categoryId,
+    required TransactionType type,
+    required double amount,
+    required String description,
+    String? receiptUrl,
+  }) async {
+    final inserted = await client
+        .from('transactions')
+        .insert({
+          'user_id': actor.id,
+          'account_id': accountId,
+          'category_id': categoryId,
+          'type': type.dbValue,
+          'amount': amount,
+          'description': description,
+          'receipt_url': receiptUrl,
+          'status': TransactionStatus.pending.dbValue,
+        })
+        .select(_legacySelect)
+        .single();
+    return TransactionModel.fromJson(inserted);
   }
 
   /// Fitur Resubmit (Ajukan Ulang) & Edit oleh Finance:
@@ -470,26 +562,68 @@ class TransactionRepository {
           .single();
       return TransactionModel.fromJson(updated);
     } on PostgrestException catch (e) {
+      if (isCostCentersSelectError(e)) {
+        try {
+          final updated = await client
+              .from('transactions')
+              .update(payload)
+              .eq('id', transactionId)
+              .select(_fullSelectWithoutCostCenters)
+              .single();
+          return TransactionModel.fromJson(updated);
+        } on PostgrestException catch (fallbackErr) {
+          if (fallbackErr.code != '42703') rethrow;
+          return _updateLegacyTransaction(
+            transactionId: transactionId,
+            accountId: accountId,
+            categoryId: categoryId,
+            type: type,
+            amount: amount,
+            description: description,
+            receiptUrl: receiptUrl,
+          );
+        }
+      }
       if (e.code == '42703') {
-        final updated = await client
-            .from('transactions')
-            .update({
-              'account_id': accountId,
-              'category_id': categoryId,
-              'type': type.dbValue,
-              'amount': amount,
-              'description': description,
-              'receipt_url': receiptUrl,
-              'status': TransactionStatus.pending.dbValue,
-              'rejection_note': null,
-            })
-            .eq('id', transactionId)
-            .select(_legacySelect)
-            .single();
-        return TransactionModel.fromJson(updated);
+        return _updateLegacyTransaction(
+          transactionId: transactionId,
+          accountId: accountId,
+          categoryId: categoryId,
+          type: type,
+          amount: amount,
+          description: description,
+          receiptUrl: receiptUrl,
+        );
       }
       rethrow;
     }
+  }
+
+  Future<TransactionModel> _updateLegacyTransaction({
+    required String transactionId,
+    required String accountId,
+    required String categoryId,
+    required TransactionType type,
+    required double amount,
+    required String description,
+    String? receiptUrl,
+  }) async {
+    final updated = await client
+        .from('transactions')
+        .update({
+          'account_id': accountId,
+          'category_id': categoryId,
+          'type': type.dbValue,
+          'amount': amount,
+          'description': description,
+          'receipt_url': receiptUrl,
+          'status': TransactionStatus.pending.dbValue,
+          'rejection_note': null,
+        })
+        .eq('id', transactionId)
+        .select(_legacySelect)
+        .single();
+    return TransactionModel.fromJson(updated);
   }
 
   Future<void> deleteTransaction(String transactionId) async {

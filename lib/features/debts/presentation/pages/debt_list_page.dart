@@ -365,6 +365,9 @@ class _DebtListPageState extends ConsumerState<DebtListPage> {
       body: body,
       floatingActionButton: canCreate
           ? FloatingActionButton.extended(
+              heroTag: widget.standalone
+                  ? 'fab_debt_list_standalone'
+                  : 'fab_debt_list',
               onPressed: () async {
                 final created = await context.push<bool>(RoutePaths.debtNew);
                 if (created == true) _load(reset: true);

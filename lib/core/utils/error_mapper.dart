@@ -11,9 +11,13 @@ abstract final class AppErrorMapper {
     if (error is SocketException || error is TimeoutException) return true;
     final text = error.toString().toLowerCase();
     return text.contains('socketexception') ||
+        text.contains('handshakeexception') ||
         text.contains('failed host lookup') ||
         text.contains('network is unreachable') ||
         text.contains('connection refused') ||
+        text.contains('connection reset') ||
+        text.contains('connection closed') ||
+        text.contains('software caused connection abort') ||
         text.contains('clientexception') ||
         text.contains('timed out');
   }
@@ -60,6 +64,9 @@ abstract final class AppErrorMapper {
       final msg = error.message.toLowerCase();
       if (msg.contains('saldo akun tidak mencukupi')) {
         return 'Saldo akun tidak mencukupi untuk menyetujui pengeluaran ini.';
+      }
+      if (msg.contains('pembayaran utang di atas rp 5.000.000')) {
+        return 'Pembayaran utang di atas Rp 5.000.000 memerlukan persetujuan Manager.';
       }
       if (msg.contains('di atas rp 5.000.000')) {
         return 'Transaksi di atas Rp 5.000.000 memerlukan persetujuan Manager.';

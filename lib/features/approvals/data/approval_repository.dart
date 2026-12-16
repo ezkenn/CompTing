@@ -37,6 +37,17 @@ class ApprovalRepository {
     cost_centers(name)
   ''';
 
+  static const String _fullSelectWithoutCostCenters = '''
+    id, transaction_code, user_id, account_id, category_id, cost_center_id,
+    type, amount, base_amount, is_ppn, ppn_rate, ppn_amount,
+    is_pph, pph_rate, pph_amount, funding_source, reimbursement_status,
+    transaction_date, description, receipt_url, status, rejection_note,
+    resubmitted_count, approved_by, approved_at, created_at,
+    profiles!transactions_user_id_fkey(full_name),
+    accounts(name),
+    categories(name, cost_center)
+  ''';
+
   static const String _legacySelect = '''
     id, user_id, account_id, category_id, type, amount, description,
     receipt_url, status, rejection_note, approved_by, created_at,
@@ -47,12 +58,25 @@ class ApprovalRepository {
 
   Future<List<TransactionModel>> fetchAllForApproval({int limit = 50}) async {
     try {
-      final rows = await client
-          .from('transactions')
-          .select(_fullSelect)
-          .order('created_at', ascending: false)
-          .limit(limit);
-      return (rows as List<dynamic>)
+      List<dynamic> rows;
+      try {
+        rows = await client
+            .from('transactions')
+            .select(_fullSelect)
+            .order('created_at', ascending: false)
+            .limit(limit) as List<dynamic>;
+      } on PostgrestException catch (e) {
+        if (TransactionRepository.isCostCentersSelectError(e)) {
+          rows = await client
+              .from('transactions')
+              .select(_fullSelectWithoutCostCenters)
+              .order('created_at', ascending: false)
+              .limit(limit) as List<dynamic>;
+        } else {
+          rethrow;
+        }
+      }
+      return rows
           .map((e) => TransactionModel.fromJson(e as Map<String, dynamic>))
           .toList();
     } on PostgrestException {
@@ -78,16 +102,34 @@ class ApprovalRepository {
     final to = from + pageSize;
 
     try {
-      final rows = await _queryApprovalPage(
-        selectClause: _fullSelect,
-        pendingOnly: pendingOnly,
-        searchQuery: searchQuery,
-        typeFilter: typeFilter,
-        fundingSourceFilter: fundingSourceFilter,
-        from: from,
-        to: to,
-        useExtended: true,
-      );
+      List<dynamic> rows;
+      try {
+        rows = await _queryApprovalPage(
+          selectClause: _fullSelect,
+          pendingOnly: pendingOnly,
+          searchQuery: searchQuery,
+          typeFilter: typeFilter,
+          fundingSourceFilter: fundingSourceFilter,
+          from: from,
+          to: to,
+          useExtended: true,
+        );
+      } on PostgrestException catch (e) {
+        if (TransactionRepository.isCostCentersSelectError(e)) {
+          rows = await _queryApprovalPage(
+            selectClause: _fullSelectWithoutCostCenters,
+            pendingOnly: pendingOnly,
+            searchQuery: searchQuery,
+            typeFilter: typeFilter,
+            fundingSourceFilter: fundingSourceFilter,
+            from: from,
+            to: to,
+            useExtended: true,
+          );
+        } else {
+          rethrow;
+        }
+      }
       final hasMore = rows.length > pageSize;
       final items = rows
           .take(pageSize)
