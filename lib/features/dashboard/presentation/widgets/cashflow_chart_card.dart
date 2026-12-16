@@ -17,13 +17,44 @@ class CashFlowChartCard extends StatelessWidget {
   final List<CashFlowSeriesPoint> series;
   final String title;
 
+  /// Menghitung skala sumbu Y kelipatan bulat (per 10 jt untuk rentang puluhan juta)
+  /// agar batas atas `maxY` selalu tepat di kelipatan interval dan tidak bertumpuk.
+  static ({double interval, double maxY}) computeAxisScale(double maxVal) {
+    final safeMax = math.max(maxVal, 1000000.0);
+    double interval = 1000000.0;
+    while (safeMax / interval > 8) {
+      interval *= 10;
+    }
+    final steps = math.max(2, (safeMax / interval).ceil());
+    return (interval: interval, maxY: steps * interval);
+  }
+
+  static String _formatAxisLabel(double value) {
+    if (value == 0) return '0';
+    if (value >= 1000000000) {
+      final b = value / 1000000000;
+      return '${b == b.roundToDouble() ? b.toInt() : b.toStringAsFixed(1)} M';
+    }
+    if (value >= 1000000) {
+      final m = value / 1000000;
+      return '${m == m.roundToDouble() ? m.toInt() : m.toStringAsFixed(1)} jt';
+    }
+    if (value >= 1000) {
+      final k = value / 1000;
+      return '${k == k.roundToDouble() ? k.toInt() : k.toStringAsFixed(0)} rb';
+    }
+    return value.toInt().toString();
+  }
+
   @override
   Widget build(BuildContext context) {
     final maxVal = series.fold<double>(
-      1000000,
+      0,
       (prev, e) => math.max(prev, math.max(e.cashIn, e.cashOut)),
     );
-    final maxY = maxVal * 1.2;
+    final axis = computeAxisScale(maxVal);
+    final interval = axis.interval;
+    final maxY = axis.maxY;
 
     return AppCard(
       child: Column(
@@ -70,7 +101,7 @@ class CashFlowChartCard extends StatelessWidget {
                 gridData: FlGridData(
                   show: true,
                   drawVerticalLine: false,
-                  horizontalInterval: maxY / 4,
+                  horizontalInterval: interval,
                   getDrawingHorizontalLine: (_) => const FlLine(
                     color: AppColors.border,
                     strokeWidth: 1,
@@ -87,20 +118,16 @@ class CashFlowChartCard extends StatelessWidget {
                   leftTitles: AxisTitles(
                     sideTitles: SideTitles(
                       showTitles: true,
-                      reservedSize: 56,
+                      interval: interval,
+                      reservedSize: 48,
                       getTitlesWidget: (value, meta) {
-                        if (value == 0) {
-                          return const Text(
-                            '0',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: AppColors.textMuted,
-                            ),
-                          );
+                        final remainder = (value % interval).abs();
+                        if (remainder > 0.01 &&
+                            (interval - remainder).abs() > 0.01) {
+                          return const SizedBox.shrink();
                         }
                         return Text(
-                          CurrencyFormatter.formatCompact(value)
-                              .replaceFirst('Rp ', ''),
+                          _formatAxisLabel(value),
                           style: const TextStyle(
                             fontSize: 10,
                             color: AppColors.textMuted,
